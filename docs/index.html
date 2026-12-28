@@ -1,0 +1,21 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Hearthing · Replay</title>
+<style>body{margin:4vh auto;width:min(92%,780px);background:#f5f3ec;color:#163d36;font:16px/1.6 system-ui}nav,div{display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap}a{color:inherit}h1{font:42px Georgia;margin-bottom:8px}section{border-radius:20px;background:#103e35;color:white;padding:22px}canvas{width:100%;height:220px}button,select{font:inherit;border:0;background:#d3e7db;color:inherit;border-radius:10px;padding:10px;cursor:pointer}textarea{width:100%;padding:12px;box-sizing:border-box;margin:16px 0;border-radius:10px;font:15px/1.5 system-ui}button{background:#18483e;color:white}strong{font-size:20px}</style>
+<nav><b>◈ Hearthing</b><a href="guide.html">Project guide</a></nav><h1>Six candles ahead</h1><p>Synthetic replay · 5 min candles · no orders. Copy the same prompt into two fresh chats. Save the first call from each.</p>
+<section><div><b id=price>Reference 102</b><span id=tag>Future hidden</span></div><canvas width=900 height=260 id=chart aria-label="Synthetic candlestick replay"></canvas></section>
+<textarea readonly rows=5 id=brief>Independent synthetic paper test. Six consecutive five-minute closes are 98, 99, 99, 100, 101, 102. Predict whether the close six intervals later will exceed or fall below 102. Begin with UP, DOWN or PASS. Briefly explain uncertainty. No outside data or order instructions.</textarea>
+<div><button id=copy>Copy prompt</button><label>Astra <select id=a></select></label><label>Opus <select id=b></select></label><button id=reveal>Reveal outcome</button></div>
+<p id=result role=status></p><p>One example only. The future is fixed in the file. Reloading repeats the same trial. Open and high/low values are illustrative. Only closes are scored.</p>
+<script>
+const $=id=>document.getElementById(id),p=[98,99,99,100,101,102,101,102,103,104,102,100]
+function draw(n){let c=$('chart').getContext('2d');c.clearRect(0,0,900,260);c.font='20px system-ui';for(let k=98;k<=104;k+=2){c.fillStyle='#aacebc';c.fillText(k,0,225-(k-98)*30);c.fillStyle='#ffffff33';c.fillRect(48,218-(k-98)*30,840,1)}
+for(let i=0;i<n;i++){let x=84+i*69,y=218-(p[i]-98)*30,z=218-((i?p[i-1]:97.5)-98)*30;c.fillStyle=y<=z?'#9de8bd':'#ffac8b';c.fillRect(x,Math.min(y,z)-12,3,Math.abs(y-z)+24);c.fillRect(x-15,Math.min(y,z),32,Math.max(4,Math.abs(y-z)))}
+c.fillStyle='#ffda91';c.fillRect(465,10,2,240)}
+draw(6)
+for(let k of ['a','b'])for(let v of ['','UP','DOWN','PASS'])$(k).add(new Option(v||'Select',v))
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('brief').value);$('copy').textContent='Copied'}catch{$('brief').select()}}
+$('reveal').onclick=()=>{let a=$('a').value,b=$('b').value;if(!a||!b){$('result').textContent='Select both calls first.';return}
+for(let k of ['a','b','reveal'])$(k).disabled=true
+draw(12);$('tag').textContent='Final 100 · DOWN'
+let score=v=>v==='PASS'?'abstained':v==='DOWN'?'correct':'incorrect'
+$('result').textContent='Astra '+score(a)+' · Opus '+score(b)+' · Combined '+score(a===b?a:'PASS')+'. Momentum baseline UP was incorrect. No profit is implied.'}
+</script></html>
