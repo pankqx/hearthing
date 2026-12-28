@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hearthing chart</title>
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#191919;--dim:#666;--line:#e6e6e6;--soft:#f4f4f4;--up:#257de0;--down:#f47230;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#191919;--ink:#efefef;--dim:#9c9c9c;--line:#333;--soft:#262626;--up:#338ced;--down:#e76624;--bad:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+form{display:flex;gap:6px}
+input,button{font:inherit;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+input{width:150px;text-transform:uppercase}
+input::placeholder{text-transform:none}
+button{cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--up);outline-offset:1px}
+.group{display:flex;gap:4px}
+header a{color:inherit;margin-left:auto}
+#head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;padding:10px 16px 4px}
+#name{font-size:16px;font-weight:600}
+#price{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+#status{color:var(--dim)}
+#status.bad{color:var(--bad);font-weight:600}
+#ohlc{padding:0 16px 6px;color:var(--dim);font-variant-numeric:tabular-nums;min-height:1.4em}
+#chart{flex:1;min-height:260px}
+footer{padding:6px 16px;color:var(--dim);font-size:12px;border-top:1px solid var(--line)}
+footer a{color:inherit}
+</style>
+</head>
+<body>
+<header>
+  <form id="find"><input id="symbol" list="known" aria-label="NSE symbol" placeholder="NSE symbol" autocomplete="off" spellcheck="false"><button>Show</button></form>
+  <datalist id="known"><option>NIFTY 50<option>BANK NIFTY<option>RELIANCE<option>TCS<option>INFY<option>HDFCBANK<option>ICICIBANK<option>SBIN<option>ITC</datalist>
+  <div class="group" id="frames" role="group" aria-label="Timeframe"></div>
+  <a href="/lab">Paper lab</a>
+  <button id="csv" disabled>Download candles (CSV)</button>
+</header>
+<div id="head"><span id="name"></span><span id="price"></span><span id="status" role="status">Loading…</span></div>
+<div id="ohlc"></div>
+<div id="chart"></div>
+<footer>Times are IST. Blue candles closed higher, orange closed lower. For research only, this page cannot place orders. Charts by <a href="https://www.tradingview.com/" rel="noopener" target="_blank">TradingView</a>.</footer>
+<script src="/lightweight-charts.js"></script>
+<script>
+const $ = id => document.getElementById(id), IST = 19800, LC = LightweightCharts;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const rs = v => v == null ? '–' : v.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const clock = t => new Date(t * 1000).toLocaleString('en-IN', {timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false});
+const load_ = (k, d) => { try { return localStorage.getItem(k) || d } catch { return d } };
+const save = (k, v) => { try { localStorage.setItem(k, v) } catch {} };
+
+let symbol = (new URLSearchParams(location.search).get('symbol') || load_('symbol', 'NIFTY 50')).toUpperCase(), frame = load_('frame', '5m');
+let data = null, timer = 0, turn = 0;
+
+// The library draws times as UTC, so candles are shifted to read as IST.
+const chart = LC.createChart($('chart'), {autoSize: true, timeScale: {timeVisible: true, rightOffset: 4}, crosshair: {mode: LC.CrosshairMode.Normal}});
+const price = chart.addSeries(LC.CandlestickSeries, {});
+const volume = chart.addSeries(LC.HistogramSeries, {priceScaleId: '', priceFormat: {type: 'volume'}, lastValueVisible: false, priceLineVisible: false});
+price.priceScale().applyOptions({scaleMargins: {top: .06, bottom: .24}});
+volume.priceScale().applyOptions({scaleMargins: {top: .82, bottom: 0}});
+
+function theme() {
+  const up = css('--up'), down = css('--down'), line = css('--line');
+  chart.applyOptions({layout: {background: {color: css('--bg')}, textColor: css('--dim'), attributionLogo: true},
+    grid: {vertLines: {visible: false}, horzLines: {color: line}}, rightPriceScale: {borderColor: line}, timeScale: {borderColor: line}});
+  price.applyOptions({upColor: up, borderUpColor: up, wickUpColor: up, downColor: down, borderDownColor: down, wickDownColor: down});
+  if (data) draw(false);
+}
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', theme);
+
+function draw(fit) {
+  const up = css('--up') + '66', down = css('--down') + '66';
+  price.setData(data.candles.map(([t, open, high, low, close]) => ({time: t + IST, open, high, low, close})));
+  // Indices have no volume of their own.
+  volume.setData(!data.candles.some(c => c[5]) ? [] : data.candles.map(c => ({time: c[0] + IST, value: c[5], color: c[4] >= c[1] ? up : down})));
+  if (fit) chart.timeScale().setVisibleLogicalRange({from: data.candles.length - 120, to: data.candles.length + 4});
+}
+
+function ohlc(c) {
+  $('ohlc').textContent = c ? `${frame === '1d' ? clock(c[0]).split(',')[0] : clock(c[0])}   Open ${rs(c[1])}   High ${rs(c[2])}   Low ${rs(c[3])}   Close ${rs(c[4])}` + (c[5] ? `   Volume ${c[5].toLocaleString('en-IN')}` : '') : '';
+}
+let hovered = null;
+chart.subscribeCrosshairMove(p => {
+  hovered = p.time && data ? p.time - IST : null;
+  if (data) ohlc(data.candles.find(c => c[0] === hovered) || data.candles.at(-1));
+});
+
+function marketHours(now) {
+  const d = new Date(now + IST * 1000), m = d.getUTCHours() * 60 + d.getUTCMinutes();
+  return d.getUTCDay() % 6 !== 0 && m >= 555 && m < 930;
+}
+function status() {
+  const now = Date.now(), seen = data.price_time;
+  let text = `${data.source}, `, bad = false;
+  if (!marketHours(now)) text += seen ? `market closed, last price ${clock(seen)}` : 'market closed';
+  else if (!seen) text += `checked ${clock(now / 1000)}`;
+  else {
+    const late = Math.round((now / 1000 - seen) / 60);
+    if (late >= 2) { text += `last price is ${late} min old (${clock(seen)}). Delayed feed or a market holiday`; bad = true }
+    else text += `last price ${clock(seen)}`;
+  }
+  $('status').textContent = text;
+  $('status').classList.toggle('bad', bad);
+}
+
+async function refresh(first) {
+  clearTimeout(timer);
+  const mine = ++turn;
+  let wait = 15;
+  try {
+    const r = await fetch(`/api/candles?symbol=${encodeURIComponent(symbol)}&frame=${frame}`);
+    const body = await r.json();
+    if (mine !== turn) return;
+    if (!r.ok) throw Error(body.error);
+    data = body; wait = body.poll_seconds;
+    $('name').textContent = body.name === symbol ? symbol : `${body.name} (${symbol})`;
+    $('price').textContent = rs(body.price);
+    document.title = `${rs(body.price)} ${symbol}`;
+    $('csv').disabled = false;
+    draw(first); status();
+    ohlc(body.candles.find(c => c[0] === hovered) || body.candles.at(-1));
+  } catch (e) {
+    if (mine !== turn) return;
+    const why = e instanceof TypeError ? 'The chart server is not running' : e.message;
+    $('status').textContent = why + (data ? '. The chart below is not updating.' : '');
+    $('status').classList.add('bad');
+  }
+  timer = setTimeout(() => refresh(!data), wait * 1000);
+}
+
+function show() {
+  data = null; hovered = null;
+  price.setData([]); volume.setData([]);
+  $('symbol').value = symbol; $('name').textContent = symbol; $('price').textContent = ''; ohlc(null);
+  document.title = symbol;
+  $('status').textContent = 'Loading…'; $('status').classList.remove('bad'); $('csv').disabled = true;
+  for (const b of $('frames').children) b.setAttribute('aria-pressed', b.dataset.f === frame);
+  save('symbol', symbol); save('frame', frame);
+  refresh(true);
+}
+for (const f of ['1m', '5m', '15m', '1h', '1d']) {
+  const b = document.createElement('button');
+  b.textContent = f; b.dataset.f = f; b.onclick = () => { frame = f; show() };
+  $('frames').append(b);
+}
+$('symbol').onfocus = e => e.target.select();
+$('find').onsubmit = e => { e.preventDefault(); const s = $('symbol').value.trim().toUpperCase(); if (s) { symbol = s; show() } };
+$('csv').onclick = () => {
+  const rows = data.candles.map(c => [new Date((c[0] + IST) * 1000).toISOString().slice(0, 19) + '+05:30', ...c.slice(1)].join(','));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['time,open,high,low,close,volume\n' + rows.join('\n') + '\n'], {type: 'text/csv'}));
+  a.download = `${symbol.replace(/\W+/g, '_')}_${frame}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+theme(); show();
+</script>
+</body>
+</html>
