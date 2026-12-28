@@ -3,7 +3,7 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import config as c, journal, market, results
+from . import config as c, journal, market, results, run
 
 PAGE = Path(__file__).with_name("dashboard.html")
 
@@ -11,16 +11,18 @@ PAGE = Path(__file__).with_name("dashboard.html")
 def state():
     rows = journal.read()
     forecasts = journal.of("forecast", rows)
+    live = [f for f in forecasts if f["phase"] != "replay"]
     outcomes = {(r["session"], r["horizon"]): r["open_close"] for r in journal.of("outcome", rows)}
     out = {"now": market.now().isoformat(timespec="seconds"), "chart": c.CHART,
-           "study_start": c.STUDY_START.isoformat(), "forecast": None, "phases": {}}
-    if forecasts:
-        f = max(forecasts, key=lambda r: r["session"])
+           "study_start": c.STUDY_START.isoformat(), "forecast": None, "phases": {},
+           "replay_left": len(run.replay_left(rows))}
+    if live:
+        f = max(live, key=lambda r: r["session"])
         out["forecast"] = {k: f[k] for k in ("session", "phase", "locked", "late", "forecasts")} | {
             "errors": f["meeting"]["errors"],
             "blind": f["meeting"]["blind"], "revised": f["meeting"]["revised"],
             "outcome": {h: outcomes.get((f["session"], h)) for h in c.HORIZONS}}
-    for phase in ("study", "rehearsal"):
+    for phase in c.PHASES:
         if any(f["phase"] == phase for f in forecasts):
             out["phases"][phase] = {
                 "locked": sum(f["phase"] == phase and not f["late"] for f in forecasts),

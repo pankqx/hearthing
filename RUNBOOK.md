@@ -27,30 +27,39 @@ cd hearthing
 python3 -m desk check
 ```
 
-## Each trading day
+Every line should say ok. Go on to the next section.
 
-Do both any time between 3:45 PM and 9:00 AM the next trading day. The brief uses completed days only, so the evening is as good as the morning.
+## Let it run by itself
+
+```
+python3 -m desk install
+```
+
+This is the only setup. From then on, whenever you are logged in to the computer, it checks every 30 minutes and does what is due:
+
+| When | What it does |
+|---|---|
+| After 3:45 PM | Scores the day, then locks the forecast for the next session |
+| If a model fails | Tries again by itself, and tells you once |
+| The rest of the time | Works through the test on past sessions, one at a time. It pauses from 1:00 PM on trading days, so the daily forecast has model allowance left |
+
+You get a desktop notification for each forecast and each result. The dashboard is always at http://localhost:8760.
+
+**The one thing it needs:** the computer must be on and logged in, with internet, for about half an hour some time between 3:45 PM and 9:00 AM. If it was closed at 3:45 PM, it catches up when you open it.
+
+To see what it has been doing: `journalctl --user -u hearthing-auto`. To stop it: `python3 -m desk uninstall`.
+
+## By hand
 
 ```
 python3 -m desk score      # score what has finished
 python3 -m desk forecast   # ask both models, lock the next session
+python3 -m desk results    # print the scoreboard
 ```
-
-To look at the results: `python3 -m desk open`, then http://localhost:8760.
 
 Each forecast makes four model calls, two to each model, on your subscription limits.
 
-## Run it automatically
-
-**Do this only after deciding what happens to Claude Duet's 9:15 predictions.** Two jobs would do the same work twice, and 9:15 is after the market opens.
-
-`crontab -e`, on a computer set to Indian time that is on at 4:30 PM:
-
-```
-30 16 * * 1-5 cd ~/Projects/workstation/hearthing && PATH=$HOME/.local/bin:/usr/local/bin:$PATH && (python3 -m desk score; python3 -m desk forecast) >> desk.log 2>&1
-```
-
-If `claude`, `codex` or `node` is somewhere else (`which claude codex node`), add that folder to `PATH`. A missed evening can be run by hand before 9:00 AM.
+After updating with `git pull`, run `python3 -m desk install` again.
 
 ## When something goes wrong
 

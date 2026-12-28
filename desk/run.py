@@ -2,6 +2,7 @@
 import json
 import subprocess
 import sys
+from datetime import timedelta
 
 from . import baselines, brief, config as c, journal, market
 
@@ -48,7 +49,7 @@ def prepare(at):
     session, as_of = market.target(at)
 
     def rows(symbol):
-        candles = market.daily(symbol, at)
+        candles = {d: v for d, v in market.daily(symbol, at).items() if d <= as_of}
         if not candles or max(candles) != as_of:
             raise RunError(f"{symbol}: the newest completed candle is {max(candles, default='missing')}, "
                            f"expected {as_of}. Try later, or check desk/config.py for a missed holiday.")
@@ -59,21 +60,64 @@ def prepare(at):
     return session, brief.build(session, as_of, index, {s: rows(s) for s in c.UNIVERSE})
 
 
-def forecast(clock=market.now, meet=meeting):
+def locked_sessions(rows):
+    return {r["session"] for r in journal.of("forecast", rows)}
+
+
+def forecast(clock=market.now, meet=meeting, patient=False):
+    """Lock the next session. With patient=True a failed model is recorded as an attempt and
+    left for a later try, until c.ATTEMPTS is reached or the deadline is too close for another."""
     session, pack = prepare(clock())
-    if any(r["session"] == session.isoformat() for r in journal.of("forecast", journal.read())):
+    rows = journal.read()
+    if session.isoformat() in locked_sessions(rows):
         raise RunError(f"The forecast for {session} is already locked. Each session gets one.")
     met = meet(pack)
+    if patient and met["errors"]:
+        tries = sum(r["session"] == session.isoformat() for r in journal.of("attempt", rows)) + 1
+        again = tries < c.ATTEMPTS and clock() + 3 * c.RETRY < market.deadline(session)
+        if not met["blind"] or again:
+            at = clock().isoformat(timespec="seconds")
+            journal.append({"type": "attempt", "session": session.isoformat(), "at": at,
+                            "meeting": met}, ("type", "session", "at"))
     if not met["blind"]:  # nothing to lock, so the session can be tried again
         raise RunError("Neither model answered, so nothing was locked. "
                        + " ".join(f"{k}: {v}." for k, v in met["errors"].items()))
+    if patient and met["errors"] and again:
+        raise RunError("One model did not answer. " + " ".join(f"{k}: {v}." for k, v in met["errors"].items()))
     locked = clock()
-    row = {"type": "forecast", "protocol": c.PROTOCOL, "session": session.isoformat(),
-           "phase": "study" if session >= c.STUDY_START else "rehearsal",
-           "locked": locked.isoformat(timespec="seconds"), "late": locked >= market.deadline(session),
-           "brief": pack, "meeting": met, "forecasts": forecasts(pack, met)}
+    row = record(session, "study" if session >= c.STUDY_START else "rehearsal", locked,
+                 locked >= market.deadline(session), pack, met)
     if not journal.append(row, ("type", "session")):
         raise RunError(f"Another run locked {session} first. This one was not saved.")
+    return row
+
+
+def record(session, phase, locked, late, pack, met):
+    return {"type": "forecast", "protocol": c.PROTOCOL, "session": session.isoformat(), "phase": phase,
+            "locked": locked.isoformat(timespec="seconds"), "late": late,
+            "brief": pack, "meeting": met, "forecasts": forecasts(pack, met)}
+
+
+def replay_left(rows):
+    done, day, out = locked_sessions(rows), c.REPLAY[0], []
+    while day <= c.REPLAY[1]:
+        if day.isoformat() not in done:
+            out.append(day)
+        day = market.step(day, 1)
+    return out
+
+
+def replay(clock=market.now, meet=meeting):
+    """Forecast the next past session as if it were that morning. Both models must answer."""
+    left = replay_left(journal.read())
+    if not left:
+        return None
+    session, pack = prepare(market.deadline(left[0]) - timedelta(minutes=30))
+    met = meet(pack)
+    if met["errors"]:
+        raise RunError("Past test paused. " + " ".join(f"{k}: {v}." for k, v in met["errors"].items()))
+    row = record(session, "replay", clock(), False, pack, met)
+    journal.append(row, ("type", "session"))
     return row
 
 

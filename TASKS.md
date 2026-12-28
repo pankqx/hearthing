@@ -3,9 +3,10 @@
 ## Before the study starts on 4 January
 
 - [ ] 1. **Pankaj:** set up both repositories and get every line of `python3 -m desk check` to say ok
-- [ ] 2. **Pankaj:** read RULES.md and approve or change it
-- [ ] 3. **Pankaj:** decide about Claude Duet's 9:15 predictions, then turn on one daily job
-- [ ] 4. Three rehearsals with the real models (29 to 31 December). Read every reason for invented facts
+- [x] 2. **Pankaj:** read RULES.md and approve or change it (approved 28 December)
+- [ ] 3. **Pankaj:** turn off Claude Duet's 9:15 predictions, then run `python3 -m desk install`
+- [ ] 4a. Read the test on past sessions before the freeze and decide whether desk-1 should change
+- [ ] 4b. Three rehearsals with the real models (29 to 31 December). Read every reason for invented facts
 - [ ] 5. **Pankaj:** create the Upstox account and add the Analytics token
 - [ ] 6. **Pankaj:** ask Upstox in writing whether derived figures such as returns and RSI may be sent to OpenAI and Anthropic
 - [ ] 7. GPT reviews this code and these rules, and Claude answers each point. Changes land before the freeze
