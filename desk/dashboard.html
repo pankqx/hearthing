@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hearthing desk</title>
+<style>
+:root{--ink:#163d36;--soft:#56706a;--line:#dcdfd5;--paper:#f5f3ec;--card:#fff;--deep:#103e35;--up:#1c7a55;--down:#b4532a}
+*{box-sizing:border-box}
+body{margin:0 auto;width:min(1180px,94%);background:var(--paper);color:var(--ink);font:15px/1.5 system-ui;padding-bottom:48px}
+header{display:flex;gap:8px 24px;align-items:baseline;flex-wrap:wrap;padding:20px 0;border-bottom:1px solid var(--line)}
+header b{font-size:19px;margin-right:auto}
+a{color:inherit}
+h1{font:400 34px/1.15 Georgia,serif;margin:28px 0 4px}
+h2{font:400 24px/1.2 Georgia,serif;margin:40px 0 4px}
+p{margin:4px 0 14px;color:var(--soft);max-width:72ch}
+.warn{background:#fbe9dd;color:#7c3512;border-radius:10px;padding:10px 14px;max-width:none}
+.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:14px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:9px 14px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:600;color:var(--soft);font-size:13px}
+th:first-child,td:first-child{text-align:left}
+tbody tr:last-child>*{border-bottom:0}
+tbody th{color:var(--ink);font-size:15px}
+.team{background:#eaf2ec}
+.UP{color:var(--up);font-weight:600}.DOWN{color:var(--down);font-weight:600}.PASS,.none{color:var(--soft)}
+button{font:inherit;border:0;background:none;color:inherit;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#a9bbb2}
+button.tab{padding:7px 14px;border-radius:9px;text-decoration:none}
+button.tab[aria-pressed=true]{background:var(--deep);color:#fff}
+:focus-visible{outline:2px solid var(--down);outline-offset:2px}
+.tabs{display:flex;gap:4px;margin:12px 0}
+.why div{max-width:min(1080px,82vw)}.why td{white-space:normal;text-align:left;background:#faf9f5}
+.why div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:8px 28px}
+.why p{margin:2px 0;color:var(--ink)}
+svg{display:block;width:100%;height:240px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.key{display:flex;gap:6px 20px;flex-wrap:wrap;margin:10px 0}
+.key i{display:inline-block;width:16px;height:3px;vertical-align:middle;margin-right:7px}
+</style>
+<header><b>Hearthing desk</b><span id="clock"></span><a id="chart">Live chart</a><a id="lab">Paper lab</a></header>
+<main id="main"><p>Loading…</p></main>
+<script>
+const NAMES={claude:'Claude alone',gpt:'GPT alone',blind_average:'Average, no discussion',team:'Team call',
+ always_up:'Always up',momentum:'Momentum',reversal:'Reversal',indicators:'Indicators'}
+const COLOURS={team:'#103e35',claude:'#c46a35',gpt:'#3a78b0',nifty:'#9aa59f'}
+const $=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
+const day=s=>new Date(s+'T12:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})
+const pct=(x,d=1)=>x==null?'–':(100*x).toFixed(d)+'%'
+let horizon='1d',open=null,data=null
+
+function table(head,rows){return $('div',{className:'scroll'},$('table',{},$('thead',{},$('tr',{},...head.map(h=>$('th',{textContent:h})))),$('tbody',{},...rows)))}
+function cell(v){return v?$('td',{},$('span',{className:v[1],textContent:v[1]}),' '+(+(v[0]*100).toFixed(1))+'%'):$('td',{className:'none',textContent:'missing'})}
+function tabs(){return $('div',{className:'tabs'},...[['1d','That day'],['5d','Five sessions']].map(([h,t])=>{
+ const b=$('button',{className:'tab',textContent:t,onclick(){horizon=h;draw()}});b.setAttribute('aria-pressed',h===horizon);return b}))}
+
+function today(f){
+ const who=['team','claude','gpt','blind_average'],out=f.outcome[horizon],rows=[]
+ for(const s of Object.keys(f.forecasts.always_up)){
+  const b=$('button',{textContent:s,onclick(){open=open===s?null:s;draw()}});b.setAttribute('aria-expanded',open===s)
+  const tr=$('tr',{},$('th',{scope:'row'},b),...who.map(w=>cell(f.forecasts[w]?.[s]?.[horizon])))
+  tr.children[1].classList.add('team')
+  if(out){const [a,z]=out[s],m=100*(z/a-1);tr.append($('td',{className:m>0?'UP':'DOWN',textContent:(m>0?'+':'')+m.toFixed(2)+'%'}))}
+  rows.push(tr)
+  if(open===s){
+   const box=$('div')
+   for(const w of ['claude','gpt'])for(const [k,t] of [['blind','first answer'],['revised','after the challenge']]){
+    const a=f[k][w]?.forecasts[s];if(a)box.append($('p',{},$('b',{textContent:NAMES[w].split(' ')[0]+', '+t+': '}),a.reason,' Wrong if: '+a.wrong_if))}
+   if(!box.children.length)box.append($('p',{textContent:'No reasons were recorded.'}))
+   rows.push($('tr',{className:'why'},$('td',{colSpan:out?6:5},box)))
+  }}
+ return table(['Stock',...who.map(w=>NAMES[w]),...(out?['What happened']:[])],rows)}
+
+function board(lines){return table(['Forecaster','Calls','Passed','Missing','Right','Brier score','Average trade after costs','90% range'],lines.map(x=>$('tr',{className:x.who==='team'?'team':''},
+ $('th',{scope:'row',textContent:NAMES[x.who]||x.who}),...[x.calls,x.scheduled-x.missing-x.calls,x.missing,pct(x.hit_rate),x.brier==null?'–':x.brier.toFixed(3),
+ x.net_pct==null?'–':(x.net_pct>0?'+':'')+x.net_pct.toFixed(2)+'%',x.net_range?x.net_range.map(v=>v.toFixed(2)).join(' to ')+'%':'–'].map(v=>$('td',{textContent:v})))))}
+
+function money(p){
+ const lines=[...p.paper.map(a=>[a.who,a.line.map(d=>d.cash)]),['nifty',p.nifty.map(d=>d.cash)]]
+ const all=[10000,...lines.flatMap(l=>l[1])],lo=Math.min(...all)-100,hi=Math.max(...all)+100,n=lines[0][1].length
+ const x=i=>70+i*(1000-90)/Math.max(1,n),y=v=>220-(v-lo)/(hi-lo)*200
+ const line=(pts,c,w)=>`<polyline fill="none" stroke="${c}" stroke-width="${w}" vector-effect="non-scaling-stroke" points="${pts}"/>`
+ const box=$('div');box.innerHTML=`<svg viewBox="0 0 1000 240" preserveAspectRatio="none" role="img" aria-label="Paper account value by session">${line(`70,${y(10000)} 980,${y(10000)}`,'#dcdfd5',1)}${
+  lines.map(([w,v])=>line([10000,...v].map((c,i)=>x(i)+','+y(c)).join(' '),COLOURS[w],w==='team'?3:2)).join('')}</svg>`
+ const key=$('div',{className:'key'},...lines.map(([w,v])=>{const i=$('i');i.style.background=COLOURS[w]
+  const a=p.paper.find(a=>a.who===w);return $('span',{},i,(NAMES[w]||'Nifty 50, held')+': ₹'+Math.round(v.at(-1)??10000).toLocaleString('en-IN')+(a?.halted?' (stopped '+day(a.halted)+')':''))}))
+ return [key,box]}
+
+function draw(){
+ const m=$('main',{id:'main'}),f=data.forecast
+ document.getElementById('clock').textContent=new Date(data.now).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+' IST'
+ document.getElementById('chart').href=data.chart;document.getElementById('lab').href=data.chart+'/lab'
+ if(!f)m.append($('h1',{textContent:'No forecast yet'}),$('p',{textContent:'Run python3 -m desk forecast after 3:45 PM, or before 9:00 AM on a trading day.'}))
+ else{
+  m.append($('h1',{textContent:'Forecast for '+day(f.session)}),
+   $('p',{textContent:`Locked ${new Date(f.locked).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})} IST. The percentage is the chance that the price ends above that day's open. Select a stock for the reasons.`}))
+  if(f.phase==='rehearsal')m.append($('p',{className:'warn',textContent:`Rehearsal. Only sessions from ${day(data.study_start)} count in the study.`}))
+  if(f.late)m.append($('p',{className:'warn',textContent:'Locked after 9:00 AM, so this one is not scored.'}))
+  for(const [k,e] of Object.entries(f.errors))m.append($('p',{className:'warn',textContent:`Missing ${k}: ${e}`}))
+  m.append(tabs(),today(f))}
+ for(const [phase,p] of Object.entries(data.phases)){
+  const t=p.tables[horizon],n=t[0].sessions
+  m.append($('h2',{textContent:phase==='study'?'Study scoreboard':'Rehearsal scoreboard'}),
+   $('p',{textContent:`${n} of ${p.locked} locked sessions scored${p.late?`, ${p.late} late and excluded`:''}. A lower Brier score is better, and always saying 50% scores 0.250. The team is only useful if it beats every other row.`}))
+  if(n)m.append(board(t))
+  if(p.nifty.length)m.append($('h2',{textContent:'Paper account, ₹10,000'}),$('p',{textContent:'Two strongest one-day calls each session, whole shares, after Zerodha charges and slippage. The flat line is ₹10,000.'}),...money(p))}
+ document.getElementById('main').replaceWith(m)}
+
+async function load(){try{const d=await(await fetch('/api/state')).json();if(d.error)throw Error(d.error);data=d;draw()}
+ catch(e){document.getElementById('main').replaceChildren($('p',{className:'warn',textContent:'The dashboard cannot read the journal: '+e.message}))}}
+load();setInterval(load,60000)
+</script></html>

@@ -1,2 +1,17 @@
 # Hearthing
-Open docs/index.html for the synthetic chart and one blind forecast trial. Publish main /docs on Pages. Copy the identical input to both models. Record their first answers before revealing the result. The example is hardcoded, inspectable and educational only. No live quotes, orders, accounts, or broker credentials.
+
+A research desk that asks Claude and ChatGPT to forecast 15 large NSE stocks, locks their answers before the market opens, and scores them against what happened. Paper money only. Nothing here can place an order.
+
+| Part | What it does | Start it |
+|---|---|---|
+| `live-chart/` | Live candles and a paper lab for quick manual trials | `python3 live-chart/server.py`, port 8750 |
+| `desk/` | The daily forecast, the locked journal, scoring, the paper account and the dashboard | `python3 -m desk open`, port 8760 |
+| [sangama](https://github.com/pankqx/sangama) | The meeting between the two models | Called by the desk |
+| `docs/` | The public site with a made-up example | GitHub Pages |
+
+- [RUNBOOK.md](RUNBOOK.md): set it up and run it each day
+- [RULES.md](RULES.md): how forecasts are scored, and when real money is allowed
+- [ARCHITECTURE.md](ARCHITECTURE.md): how the parts fit together and why
+- [TASKS.md](TASKS.md): what is done and what comes next
+
+Needs Python 3.10 or newer on Linux or macOS. Tests: `python3 -m unittest`.

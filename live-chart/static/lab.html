@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearthing paper lab</title>
+<style>
+:root{color-scheme:light;--bg:#f5f4ee;--card:#fff;--ink:#183c32;--dim:#52695f;--line:#d5dcd2;--main:#123f35;--on:#fff;--bad:#a94028}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101b17;--card:#182722;--ink:#e6efe9;--dim:#a3b8ae;--line:#30443c;--main:#abdfc5;--on:#10261f;--bad:#ffb296}}
+*{box-sizing:border-box}
+body{margin:auto;width:min(1080px,92%);background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:20px 0;border-bottom:1px solid var(--line)}
+header b{font-size:20px}a{color:inherit}
+h1{font:normal clamp(30px,5vw,44px) Georgia,serif;margin:24px 0 6px}h2{font:normal 24px Georgia,serif;margin:0 0 10px}
+p{margin:6px 0 12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin:16px 0}
+label{display:block;font-weight:600;font-size:13px;color:var(--dim)}
+input,select,textarea,button{font:inherit;color:inherit;border-radius:8px;padding:10px;border:1px solid var(--line);background:var(--bg)}
+input,select,textarea{width:100%;margin-top:4px}textarea{min-height:90px;resize:vertical}
+input.sym{text-transform:uppercase}
+button{cursor:pointer;font-weight:600}button.main{background:var(--main);color:var(--on);border-color:var(--main)}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--main);outline-offset:2px}
+.row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+.msg{color:var(--bad);font-weight:600;min-height:1.5em;margin:10px 0 0}.dim{color:var(--dim)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}th{font-size:13px;color:var(--dim)}
+th:first-child,td:first-child{text-align:left}
+.trial{border-top:1px solid var(--line);padding:14px 0}.trial h3{margin:0;font-size:15px}
+.notes{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:700px){.row,.two{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><b>Hearthing paper lab</b><a href="/">Live chart</a></header>
+<h1>One pick, six candles.</h1>
+<p>Astra and Opus see the same three hidden stocks. Real NSE candles decide who was right. No real orders.</p>
+
+<section>
+  <h2>New trial</h2>
+  <form id="setup">
+    <div class="row">
+      <label>Stock A<input class="sym" required spellcheck="false" autocomplete="off"></label>
+      <label>Stock B<input class="sym" required spellcheck="false" autocomplete="off"></label>
+      <label>Stock C<input class="sym" required spellcheck="false" autocomplete="off"></label>
+      <label>Candles<select id="frame"><option value="5m">5 minute (30 min trial)</option><option value="15m">15 minute (90 min trial)</option><option value="1d">Daily (6 day trial)</option></select></label>
+    </div>
+    <button class="main" id="make">Prepare prompt from real prices</button>
+  </form>
+  <p class="msg" id="msg" role="status"></p>
+  <div id="stage" hidden>
+    <p id="facts" class="dim"></p>
+    <label>Paste this into a fresh ChatGPT chat and a fresh Claude chat<textarea id="prompt" readonly style="min-height:220px"></textarea></label>
+    <p><button id="copy" type="button">Copy prompt</button></p>
+    <div class="two" id="answers"></div>
+    <button class="main" id="lock" type="button">Lock picks</button>
+    <span class="dim" id="lockby"></span>
+  </div>
+</section>
+
+<section>
+  <h2>Scoreboard</h2>
+  <div class="scroll"><table id="score"></table></div>
+  <p class="dim" id="few"></p>
+</section>
+
+<section>
+  <h2>Trials</h2>
+  <p><button id="save" type="button">Download journal</button></p>
+  <p class="msg" id="feed"></p>
+  <div id="trials"></div>
+</section>
+
+<script>
+const $ = id => document.getElementById(id), KEYS = 'ABC', MODELS = ['Astra', 'Opus'], WHO = [...MODELS, 'Momentum'];
+const when = t => new Date(t * 1000).toLocaleString('en-IN', {timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false});
+const day = t => when(t).split(',')[0];
+const money = v => (v < 0 ? '−₹' : '₹') + Math.abs(v).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const add = (p, tag, text = '', cls = '') => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; p.append(e); return e };
+let trial = null, all = [];
+
+async function call(path, body) {
+  let r;
+  try { r = await fetch(path, body && {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}) }
+  catch { throw Error('The app is not running. Start server.py again.') }
+  const d = await r.json();
+  if (!r.ok) throw Error(d.error);
+  return d;
+}
+
+const syms = [...document.querySelectorAll('.sym')];
+let saved; try { saved = JSON.parse(localStorage.labSymbols) } catch {}
+syms.forEach((e, i) => e.value = (saved || ['RELIANCE', 'INFY', 'HDFCBANK'])[i] || '');
+
+for (const m of MODELS) {
+  const box = add($('answers'), 'div');
+  const a = add(box, 'label', m === 'Astra' ? "Astra's full answer (ChatGPT)" : "Opus's full answer (Claude)"), t = add(a, 'textarea'); t.id = m + 'note';
+  const l = add(box, 'label', 'Pick'), s = add(l, 'select'); s.id = m;
+  [['', 'Choose'], ['A', 'A'], ['B', 'B'], ['C', 'C'], ['PASS', 'PASS (cash)'], ['SKIP', 'Not asked']].forEach(([v, n]) => add(s, 'option', n).value = v);
+  t.oninput = () => { const hit = t.value.match(/PICK\W*(PASS|A|B|C)\b/i); if (hit) s.value = hit[1].toUpperCase() };
+}
+
+$('setup').onsubmit = async e => {
+  e.preventDefault();
+  $('make').disabled = true; $('msg').textContent = ''; $('stage').hidden = true; trial = null;
+  try {
+    const symbols = syms.map(e => e.value.trim().toUpperCase());
+    trial = await call('/api/lab/prepare', {symbols, frame: $('frame').value});
+    try { localStorage.labSymbols = JSON.stringify(symbols) } catch {}
+    const f = trial.frame === '1d' ? day : when;
+    $('facts').textContent = `${trial.source}, ${f(trial.times[0])} to ${f(trial.times[5])}. Last closes: ` + trial.symbols.map((s, i) => `${KEYS[i]} is ${s} at ${money(trial.closes[i][5])}`).join(', ') + '.';
+    $('prompt').value = trial.prompt;
+    $('lockby').textContent = trial.frame === '1d' ? 'Lock before the next market open or close.' : `Lock before ${when(trial.lock_by).split(', ')[1]} IST.`;
+    for (const m of MODELS) $(m).value = $(m + 'note').value = '';
+    $('stage').hidden = false;
+  } catch (e) { $('msg').textContent = e.message }
+  $('make').disabled = false;
+};
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('prompt').value); $('copy').textContent = 'Copied' } catch { $('prompt').select() }
+  setTimeout(() => $('copy').textContent = 'Copy prompt', 1500);
+};
+$('lock').onclick = async () => {
+  $('lock').disabled = true; $('msg').textContent = '';
+  try {
+    await call('/api/lab/lock', {id: trial.id, picks: Object.fromEntries(MODELS.map(m => [m, $(m).value])), notes: Object.fromEntries(MODELS.map(m => [m, $(m + 'note').value]))});
+    $('stage').hidden = true; trial = null; await refresh(); $('trials').scrollIntoView({behavior: 'smooth'});
+  } catch (e) { $('msg').textContent = e.message; $('msg').scrollIntoView({block: 'center'}) }
+  $('lock').disabled = false;
+};
+
+function board() {
+  const t = $('score'); t.replaceChildren();
+  const h = add(t, 'tr'); ['', 'Trials scored', 'Picks (not PASS)', 'Picks that made money', 'Total after costs'].forEach(x => add(h, 'th', x));
+  for (const w of WHO) {
+    const done = all.filter(x => x.result?.pnl && x.result.pnl[w] != null), bought = done.filter(x => x.picks[w] !== 'PASS');
+    const r = add(t, 'tr'); add(r, 'td', w === 'Momentum' ? 'Momentum rule' : w);
+    add(r, 'td', done.length); add(r, 'td', bought.length); add(r, 'td', bought.filter(x => x.result.pnl[w] > 0).length);
+    add(r, 'td', money(done.reduce((a, x) => a + x.result.pnl[w], 0)));
+  }
+  const r = add(t, 'tr'); add(r, 'td', 'Cash'); for (let i = 0; i < 3; i++) add(r, 'td', '–'); add(r, 'td', money(0));
+  const n = all.filter(x => x.result?.pnl).length;
+  $('few').textContent = n < 30 ? `${n} scored so far. Under about 30 trials, luck decides most of the ranking.` : '';
+}
+function list() {
+  const open = new Set([...document.querySelectorAll('#trials details[open]')].map(d => d.dataset.id));
+  $('trials').replaceChildren();
+  if (!all.length) add($('trials'), 'p', 'No trials yet.', 'dim');
+  for (const x of all) {
+    const d = add($('trials'), 'div', '', 'trial'), h = add(d, 'h3');
+    x.symbols.forEach((s, i) => { h.append(i ? ', ' : '', KEYS[i] + ' '); add(h, 'a', s).href = '/?symbol=' + encodeURIComponent(s) });
+    add(d, 'div', `${x.frame === '1d' ? 'Daily' : x.frame} candles, locked ${when(x.locked)} IST`, 'dim');
+    const r = x.result, f = x.frame === '1d' ? day : when;
+    for (const w of WHO) {
+      const p = x.picks[w]; if (p === 'SKIP') continue;
+      add(d, 'div', `${w}: ${p === 'PASS' ? 'PASS' : `${p} (${x.symbols[KEYS.indexOf(p)]})`}` + (r?.pnl ? `, ${money(r.pnl[w])}` : ''));
+    }
+    if (!r) add(d, 'div', x.frame === '1d' ? 'Waiting. Scored after the sixth trading day closes.' : `Waiting. Scored after ${when(x.due)} IST.`, 'dim');
+    else if (r.void) add(d, 'div', `Void: ${r.void}.`, 'dim');
+    else add(d, 'div', `Open ${f(r.entry_time)} to close ${f(r.exit_time)}: ` + x.symbols.map((s, i) => `${KEYS[i]} ${money(r.entry[i])} to ${money(r.exit[i])}`).join(', '), 'dim');
+    if (MODELS.some(m => x.notes[m])) {
+      const n = add(d, 'details'); n.dataset.id = x.id; n.open = open.has(x.id); add(n, 'summary', 'Model answers');
+      for (const m of MODELS) if (x.notes[m]) add(n, 'p', `${m}: ${x.notes[m]}`, 'notes');
+    }
+  }
+}
+async function refresh() {
+  try { const d = await call('/api/lab/trials'); all = d.trials; $('feed').textContent = d.problem ? `Could not score yet. ${d.problem}` : ''; board(); list() }
+  catch (e) { $('feed').textContent = e.message }
+}
+$('save').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(all, null, 2)], {type: 'application/json'}));
+  a.download = 'hearthing-lab-journal.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+refresh(); setInterval(refresh, 30000);
+</script>
+</body>
+</html>

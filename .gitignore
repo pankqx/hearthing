@@ -6,3 +6,6 @@ __pycache__/
 *.jsonl
 hearthing-review*.json
 *.pem
+
+*.lock
+desk.log
