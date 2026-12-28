@@ -40,7 +40,7 @@ Both start at the open because that is the first price anyone can trade after th
 | The models run through the Claude Code and Codex command line tools | Both work on your existing subscriptions, so no API key is needed. API routes exist as a backup |
 | No raw prices leave the computer | Upstox allows private research and paper trading but not passing market data to third parties. Derived figures also give the models less to recognise from training |
 | No web access or tools for the models | Both must see the same information. News would have to go into the shared brief (task 9) |
-| No backtest of the models | They may remember old prices from training, which would make past results look better than they are. Only the simple rules are backtested |
+| The models are tested only on sessions after their training ended | They may remember older prices, which would make past results look better than they are. The simple rules are tested back to 2022 |
 | A formula makes the team call | A third model call could be swayed by whichever answer sounds more confident |
 | A missing model stays missing | Swapping in another model would put the wrong name on a forecast |
 | Hash-chained journal | An edited or deleted forecast is detected. It does not prove the time to an outsider (task 8) |
@@ -61,6 +61,7 @@ Both start at the open because that is the first price anyone can trade after th
 | `desk/market.py` | Sessions, deadlines, completed candles |
 | `desk/brief.py`, `desk/baselines.py` | What the models read, and the simple rules |
 | `desk/run.py` | Lock a forecast, score a session |
+| `desk/auto.py` | Runs everything by itself: timer, retries, notifications |
 | `desk/journal.py` | The append-only record |
 | `desk/results.py`, `desk/backtest.py` | Scores, paper account, test since 2022 |
 | `desk/web.py`, `desk/dashboard.html` | The read-only dashboard |

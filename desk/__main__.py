@@ -3,16 +3,20 @@ import shutil
 import subprocess
 import sys
 
-from . import backtest, config as c, journal, market, results, run
+from . import auto, backtest, config as c, journal, market, results, run
 
 HELP = """python3 -m desk <command>
 
+  install    Check everything, then run by itself from now on (Linux).
+  uninstall  Stop running by itself.
   check      Is everything installed, signed in and up to date?
   brief      Show the brief for the next session. Asks no model, costs nothing.
   forecast   Ask both models and lock the forecast for the next session.
+  replay     Test both models on the next past session they cannot remember.
   score      Score every forecast whose prices are in.
   results    Print the scoreboard.
   baseline   Test the simple rules on the last four years.
+  auto       Do whatever is due now. The timer runs this every 30 minutes.
   open       Start the dashboard at http://localhost:8760"""
 
 
@@ -83,7 +87,7 @@ def score():
 
 def show():
     rows = journal.read()
-    for phase in ("study", "rehearsal"):
+    for phase in c.PHASES:
         for h in c.HORIZONS:
             lines = results.table(rows, phase, h)
             if not lines[0]["sessions"]:
@@ -95,6 +99,20 @@ def show():
                 net = "-" if x["net_pct"] is None else f"{x['net_pct']:+.2f}%"
                 print(f"{x['who']:16}{x['calls']:>7}{x['missing']:>9}{pct(x['hit_rate']):>8}{brier:>8}{net:>11}")
     return 0
+
+
+def replay():
+    market.ensure_chart()
+    row = run.replay()
+    print(f"Tested {row['session']}, {len(run.replay_left(journal.read()))} left" if row else "The past test is complete.")
+    return 0
+
+
+def install():
+    if check():
+        print("\nNot installed. Fix the lines above, then run this again.")
+        return 1
+    return auto.install()
 
 
 def baseline():
@@ -119,7 +137,8 @@ def open_desk():
     return web.serve()
 
 
-COMMANDS = {"check": check, "brief": show_brief, "forecast": forecast, "score": score,
+COMMANDS = {"install": install, "uninstall": auto.uninstall, "auto": auto.tick, "replay": replay,
+            "check": check, "brief": show_brief, "forecast": forecast, "score": score,
             "results": show, "baseline": baseline, "open": open_desk}
 
 if __name__ == "__main__":

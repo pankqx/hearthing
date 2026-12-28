@@ -7,7 +7,7 @@ Proposed on 28 December 2026, protocol `desk-1`. They freeze when the study star
 1. One forecast per session, locked before 9:00 AM IST. The code refuses a second one.
 2. Both models get the same brief. First answers are saved before either sees the other's.
 3. 55% or more is UP, 45% or less is DOWN, anything between is PASS. The team makes a call only when both models lean the same way.
-4. A late forecast is kept and not scored. A missing answer is counted as missing. Nothing is deleted or rewritten.
+4. If one model fails, the automatic run tries both again, up to three times, and keeps a record of each try. After that, or close to 9:00 AM, it locks the answer it has. A late forecast is kept and not scored. A missing answer is counted as missing. Nothing is deleted or rewritten.
 5. No model may place an order, see the journal, or change these rules.
 
 ## Scores
@@ -16,6 +16,14 @@ Proposed on 28 December 2026, protocol `desk-1`. They freeze when the study star
 7. Hit rate, number of calls and return after costs are always shown together. A price that ends flat counts as wrong.
 8. Costs are Zerodha's charges plus 0.05% slippage on each side.
 9. Every result is compared with the four simple rules over the same sessions. Every model and rule is reported, including the ones that lose.
+
+## Test on past sessions
+
+The models are also run on the sessions from 2 November to 28 December 2026. Claude Opus 5.6 was trained on data up to October 2026 and GPT-6.3 Astra up to 18 May 2026, so neither can remember those prices. Each brief holds only what was known the evening before. Earlier months would not be a fair test.
+
+- The date range was fixed on 28 December, before any result was seen. All sessions are reported.
+- It gives an early answer: 38 sessions, with luck alone worth about 4 points of hit rate either way.
+- It never counts towards the 60 live sessions. Once we have seen these results and changed anything because of them, they stop being a fair test.
 
 ## Changing something
 
@@ -59,3 +67,4 @@ Measured on 28 December 2026 with `python3 -m desk baseline` (15 stocks, 19 Octo
 | Date | Protocol | Change |
 |---|---|---|
 | 28 Dec 2026 | desk-1, council-1 | First version |
+| 28 Dec 2026 | desk-1, council-1 | Before the freeze: retries when a model fails, and the test on past sessions |

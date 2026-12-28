@@ -85,7 +85,7 @@ function draw(){
  const m=$('main',{id:'main'}),f=data.forecast
  document.getElementById('clock').textContent=new Date(data.now).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+' IST'
  document.getElementById('chart').href=data.chart;document.getElementById('lab').href=data.chart+'/lab'
- if(!f)m.append($('h1',{textContent:'No forecast yet'}),$('p',{textContent:'Run python3 -m desk forecast after 3:45 PM, or before 9:00 AM on a trading day.'}))
+ if(!f)m.append($('h1',{textContent:'No forecast yet'}),$('p',{textContent:'The next one is made between 3:45 PM and 9:00 AM, when this computer is on.'}))
  else{
   m.append($('h1',{textContent:'Forecast for '+day(f.session)}),
    $('p',{textContent:`Locked ${new Date(f.locked).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})} IST. The percentage is the chance that the price ends above that day's open. Select a stock for the reasons.`}))
@@ -95,7 +95,8 @@ function draw(){
   m.append(tabs(),today(f))}
  for(const [phase,p] of Object.entries(data.phases)){
   const t=p.tables[horizon],n=t[0].sessions
-  m.append($('h2',{textContent:phase==='study'?'Study scoreboard':'Rehearsal scoreboard'}),
+  m.append($('h2',{textContent:{study:'Study scoreboard',rehearsal:'Rehearsal scoreboard',replay:'Test on past sessions'}[phase]}),
+   ...(phase==='replay'?[$('p',{textContent:`November and December 2026, which neither model saw in training.${data.replay_left?` ${data.replay_left} sessions still to run.`:' Complete.'} This does not count towards the 60 live sessions.`})]:[]),
    $('p',{textContent:`${n} of ${p.locked} locked sessions scored${p.late?`, ${p.late} late and excluded`:''}. A lower Brier score is better, and always saying 50% scores 0.250. The team is only useful if it beats every other row.`}))
   if(n)m.append(board(t))
   if(p.nifty.length)m.append($('h2',{textContent:'Paper account, ₹10,000'}),$('p',{textContent:'Two strongest one-day calls each session, whole shares, after Zerodha charges and slippage. The flat line is ₹10,000.'}),...money(p))}
