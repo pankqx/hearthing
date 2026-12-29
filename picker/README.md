@@ -30,7 +30,7 @@ Rs 10,000, after charges and slippage, before tax, averaged over ten starting da
 | 2025 to 2026 | +25% | -33% | -5% | **-8%** |
 
 - It beat random picks in two periods of three. In 2021 to 2024 it did no better than chance.
-- Returns came in bursts: 2020, 2023 and 2026 made nearly all the money, and 2018, 2019, 2021, 2022 and 2025 made about nothing.
+- Returns came in bursts. The average account rose 36% to 155% in 2017, 2020, 2023, 2024 and 2026, and made between -5% and +2% in 2018, 2019, 2021, 2022 and 2025.
 - About 55% to 60% of two-week periods were up. Five stocks is few, so one stock can decide a year.
 - Replacing all five every two weeks costs about 1.3% each time on Rs 2,000 slots, because of the fixed Rs 15.34 charge per sale.
 - Minervini's trend template and a simplified tight-base (VCP) rule, the basis of the popular GitHub screeners, lost money in 2025 and 2026.
