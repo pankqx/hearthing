@@ -95,7 +95,7 @@ function status() {
   const now = Date.now(), seen = data.price_time;
   let text = `${data.source}, `, bad = false;
   if (!marketHours(now)) text += seen ? `market closed, last price ${clock(seen)}` : 'market closed';
-  else if (!seen) text += `checked ${clock(now / 1000)}`;
+  else if (!seen) text += `completed minutes only, so up to about a minute behind (checked ${clock(now / 1000)})`;
   else {
     const late = Math.round((now / 1000 - seen) / 60);
     if (late >= 2) { text += `last price is ${late} min old (${clock(seen)}). Delayed feed or a market holiday`; bad = true }

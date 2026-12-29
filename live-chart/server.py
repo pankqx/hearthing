@@ -120,9 +120,14 @@ def yahoo(symbol, frame):
         o, h, l, c = (q[k][i] for k in ("open", "high", "low", "close"))
         if None in (o, h, l, c):
             continue  # Yahoo leaves gaps for minutes without a trade
-        if frame == "1d":
-            t = day_start(t)
-        rows[t] = [t, o, h, l, c, (q.get("volume") or [0] * len(stamps))[i] or 0]
+        t = bar_start(t, frame)
+        v = (q.get("volume") or [0] * len(stamps))[i] or 0
+        if t in rows:
+            # The newest entry is a snapshot stamped with the trade's own second.
+            # It belongs to the candle that is forming, not to a new one.
+            _, o, high, low, _, vol = rows[t]
+            h, l, v = max(h, high), min(l, low), max(v, vol)
+        rows[t] = [t, o, h, l, c, v]
     return {
         "candles": drop_placeholders([rows[t] for t in sorted(rows)]),
         "price": meta.get("regularMarketPrice"),
@@ -132,9 +137,14 @@ def yahoo(symbol, frame):
     }
 
 
-def day_start(t):
+def bar_start(t, frame):
     d = datetime.fromtimestamp(t, IST)
-    return int(d.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+    day = int(d.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+    if frame == "1d":
+        return day
+    size = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600}[frame]
+    opened = day + 9 * 3600 + 15 * 60  # hourly candles run from 9:15, not from the hour
+    return opened + (t - opened) // size * size
 
 
 def drop_placeholders(rows):

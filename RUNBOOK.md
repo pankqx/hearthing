@@ -41,11 +41,11 @@ This is the only setup. From then on, whenever you are logged in to the computer
 |---|---|
 | After 3:45 PM | Scores the day, then locks the forecast for the next session |
 | If a model fails | Tries again by itself, and tells you once |
-| The rest of the time | Works through the test on past sessions, one at a time. It pauses from 1:00 PM on trading days, so the daily forecast has model allowance left |
+| The rest of the time | Works through the test on past sessions, two in each run. It pauses from 1:00 PM on trading days, so the daily forecast has model allowance left |
 
 You get a desktop notification for each forecast and each result. The dashboard is always at http://localhost:8760.
 
-**The one thing it needs:** the computer must be on and logged in, with internet, for about half an hour some time between 3:45 PM and 9:00 AM. If it was closed at 3:45 PM, it catches up when you open it.
+**The one thing it needs:** the computer must be on and logged in, with internet, for about half an hour some time between 3:45 PM and 9:00 AM. If it was closed at 3:45 PM, it catches up when you open it, and waits up to 5 minutes for the internet.
 
 To see what it has been doing: `journalctl --user -u hearthing-auto`. To stop it: `python3 -m desk uninstall`.
 

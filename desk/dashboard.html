@@ -19,8 +19,9 @@ th{font-weight:600;color:var(--soft);font-size:13px}
 th:first-child,td:first-child{text-align:left}
 tbody tr:last-child>*{border-bottom:0}
 tbody th{color:var(--ink);font-size:15px}
-.team{background:#eaf2ec}
-.UP{color:var(--up);font-weight:600}.DOWN{color:var(--down);font-weight:600}.PASS,.none{color:var(--soft)}
+.final{background:#eaf2ec}
+.UP{color:var(--up);font-weight:600}.DOWN{color:var(--down);font-weight:600}.none{color:var(--soft)}
+.strong{font-weight:600}.strong span{border-bottom:2px solid}
 button{font:inherit;border:0;background:none;color:inherit;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#a9bbb2}
 button.tab{padding:7px 14px;border-radius:9px;text-decoration:none}
 button.tab[aria-pressed=true]{background:var(--deep);color:#fff}
@@ -36,25 +37,27 @@ svg{display:block;width:100%;height:240px;background:var(--card);border:1px soli
 <header><b>Hearthing desk</b><span id="clock"></span><a id="chart">Live chart</a><a id="lab">Paper lab</a></header>
 <main id="main"><p>Loading…</p></main>
 <script>
-const NAMES={claude:'Claude alone',gpt:'GPT alone',blind_average:'Average, no discussion',team:'Team call',
+const NAMES={claude:'Claude alone',gpt:'GPT alone',blind_average:'Average, no discussion',team:'Claude + GPT',maths:'Maths model',final:'Final call',final_strong:'Final call, strong only',
  always_up:'Always up',momentum:'Momentum',reversal:'Reversal',indicators:'Indicators'}
-const COLOURS={team:'#103e35',claude:'#c46a35',gpt:'#3a78b0',nifty:'#9aa59f'}
+const COLOURS={final:'#103e35',final_strong:'#c46a35',maths:'#3a78b0',nifty:'#9aa59f'}
 const $=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
 const day=s=>new Date(s+'T12:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})
 const pct=(x,d=1)=>x==null?'–':(100*x).toFixed(d)+'%'
+const signed=x=>x==null?'–':(x>0?'+':'')+x.toFixed(2)+'%'
 let horizon='1d',open=null,data=null
 
 function table(head,rows){return $('div',{className:'scroll'},$('table',{},$('thead',{},$('tr',{},...head.map(h=>$('th',{textContent:h})))),$('tbody',{},...rows)))}
-function cell(v){return v?$('td',{},$('span',{className:v[1],textContent:v[1]}),' '+(+(v[0]*100).toFixed(1))+'%'):$('td',{className:'none',textContent:'missing'})}
+const strong=p=>p>=.55||p<=.45
+function cell(v){return v?$('td',{className:strong(v[0])?'strong':''},$('span',{className:v[1],textContent:v[1]}),' '+(+(v[0]*100).toFixed(1))+'%'):$('td',{className:'none',textContent:'missing'})}
 function tabs(){return $('div',{className:'tabs'},...[['1d','That day'],['5d','Five sessions']].map(([h,t])=>{
  const b=$('button',{className:'tab',textContent:t,onclick(){horizon=h;draw()}});b.setAttribute('aria-pressed',h===horizon);return b}))}
 
 function today(f){
- const who=['team','claude','gpt','blind_average'],out=f.outcome[horizon],rows=[]
+ const who=['final','claude','gpt','team','maths'],out=f.outcome[horizon],rows=[]
  for(const s of Object.keys(f.forecasts.always_up)){
   const b=$('button',{textContent:s,onclick(){open=open===s?null:s;draw()}});b.setAttribute('aria-expanded',open===s)
   const tr=$('tr',{},$('th',{scope:'row'},b),...who.map(w=>cell(f.forecasts[w]?.[s]?.[horizon])))
-  tr.children[1].classList.add('team')
+  tr.children[1].classList.add('final')
   if(out){const [a,z]=out[s],m=100*(z/a-1);tr.append($('td',{className:m>0?'UP':'DOWN',textContent:(m>0?'+':'')+m.toFixed(2)+'%'}))}
   rows.push(tr)
   if(open===s){
@@ -62,13 +65,13 @@ function today(f){
    for(const w of ['claude','gpt'])for(const [k,t] of [['blind','first answer'],['revised','after the challenge']]){
     const a=f[k][w]?.forecasts[s];if(a)box.append($('p',{},$('b',{textContent:NAMES[w].split(' ')[0]+', '+t+': '}),a.reason,' Wrong if: '+a.wrong_if))}
    if(!box.children.length)box.append($('p',{textContent:'No reasons were recorded.'}))
-   rows.push($('tr',{className:'why'},$('td',{colSpan:out?6:5},box)))
+   rows.push($('tr',{className:'why'},$('td',{colSpan:out?7:6},box)))
   }}
  return table(['Stock',...who.map(w=>NAMES[w]),...(out?['What happened']:[])],rows)}
 
-function board(lines){return table(['Forecaster','Calls','Passed','Missing','Right','Brier score','Average trade after costs','90% range'],lines.map(x=>$('tr',{className:x.who==='team'?'team':''},
- $('th',{scope:'row',textContent:NAMES[x.who]||x.who}),...[x.calls,x.scheduled-x.missing-x.calls,x.missing,pct(x.hit_rate),x.brier==null?'–':x.brier.toFixed(3),
- x.net_pct==null?'–':(x.net_pct>0?'+':'')+x.net_pct.toFixed(2)+'%',x.net_range?x.net_range.map(v=>v.toFixed(2)).join(' to ')+'%':'–'].map(v=>$('td',{textContent:v})))))}
+function board(lines){return table(['Forecaster','Calls','Missing','Right','Avg trade, net','90% range','Strong','Right','Avg trade, net','Brier'],lines.map(x=>$('tr',{className:x.who==='final'?'final':''},
+ $('th',{scope:'row',textContent:NAMES[x.who]||x.who}),...[x.calls,x.missing,pct(x.hit_rate),signed(x.net_pct),x.net_range?x.net_range.map(v=>v.toFixed(2)).join(' to ')+'%':'–',
+ x.strong_calls,pct(x.strong_hit_rate),signed(x.strong_net_pct),x.brier==null?'–':x.brier.toFixed(3)].map(v=>$('td',{textContent:v})))))}
 
 function money(p){
  const lines=[...p.paper.map(a=>[a.who,a.line.map(d=>d.cash)]),['nifty',p.nifty.map(d=>d.cash)]]
@@ -76,7 +79,7 @@ function money(p){
  const x=i=>70+i*(1000-90)/Math.max(1,n),y=v=>220-(v-lo)/(hi-lo)*200
  const line=(pts,c,w)=>`<polyline fill="none" stroke="${c}" stroke-width="${w}" vector-effect="non-scaling-stroke" points="${pts}"/>`
  const box=$('div');box.innerHTML=`<svg viewBox="0 0 1000 240" preserveAspectRatio="none" role="img" aria-label="Paper account value by session">${line(`70,${y(10000)} 980,${y(10000)}`,'#dcdfd5',1)}${
-  lines.map(([w,v])=>line([10000,...v].map((c,i)=>x(i)+','+y(c)).join(' '),COLOURS[w],w==='team'?3:2)).join('')}</svg>`
+  lines.map(([w,v])=>line([10000,...v].map((c,i)=>x(i)+','+y(c)).join(' '),COLOURS[w],w==='final'?3:2)).join('')}</svg>`
  const key=$('div',{className:'key'},...lines.map(([w,v])=>{const i=$('i');i.style.background=COLOURS[w]
   const a=p.paper.find(a=>a.who===w);return $('span',{},i,(NAMES[w]||'Nifty 50, held')+': ₹'+Math.round(v.at(-1)??10000).toLocaleString('en-IN')+(a?.halted?' (stopped '+day(a.halted)+')':''))}))
  return [key,box]}
@@ -88,7 +91,7 @@ function draw(){
  if(!f)m.append($('h1',{textContent:'No forecast yet'}),$('p',{textContent:'The next one is made between 3:45 PM and 9:00 AM, when this computer is on.'}))
  else{
   m.append($('h1',{textContent:'Forecast for '+day(f.session)}),
-   $('p',{textContent:`Locked ${new Date(f.locked).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})} IST. The percentage is the chance that the price ends above that day's open. Select a stock for the reasons.`}))
+   $('p',{textContent:`Locked ${new Date(f.locked).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})} IST. The percentage is the chance that the price ends above that day's open: over 50% is UP, under 50% is DOWN. Underlined calls are strong, 55% or more either way. The final call is one third Claude, one third GPT and one third the maths model. Select a stock for the reasons.`}))
   if(f.phase==='rehearsal')m.append($('p',{className:'warn',textContent:`Rehearsal. Only sessions from ${day(data.study_start)} count in the study.`}))
   if(f.late)m.append($('p',{className:'warn',textContent:'Locked after 9:00 AM, so this one is not scored.'}))
   for(const [k,e] of Object.entries(f.errors))m.append($('p',{className:'warn',textContent:`Missing ${k}: ${e}`}))
@@ -97,9 +100,9 @@ function draw(){
   const t=p.tables[horizon],n=t[0].sessions
   m.append($('h2',{textContent:{study:'Study scoreboard',rehearsal:'Rehearsal scoreboard',replay:'Test on past sessions'}[phase]}),
    ...(phase==='replay'?[$('p',{textContent:`November and December 2026, which neither model saw in training.${data.replay_left?` ${data.replay_left} sessions still to run.`:' Complete.'} This does not count towards the 60 live sessions.`})]:[]),
-   $('p',{textContent:`${n} of ${p.locked} locked sessions scored${p.late?`, ${p.late} late and excluded`:''}. A lower Brier score is better, and always saying 50% scores 0.250. The team is only useful if it beats every other row.`}))
+   $('p',{textContent:`${n} of ${p.locked} locked sessions scored${p.late?`, ${p.late} late and excluded`:''}. Net means after charges and slippage. A lower Brier score is better, and always saying 50% scores 0.250. The final call is only useful if it beats every other row.`}))
   if(n)m.append(board(t))
-  if(p.nifty.length)m.append($('h2',{textContent:'Paper account, ₹10,000'}),$('p',{textContent:'Two strongest one-day calls each session, whole shares, after Zerodha charges and slippage. The flat line is ₹10,000.'}),...money(p))}
+  if(p.nifty.length)m.append($('h2',{textContent:'Paper account, ₹10,000'}),$('p',{textContent:'The two strongest one-day calls each session, even when neither is strong, whole shares, after Zerodha charges and slippage. The flat line is ₹10,000.'}),...money(p))}
  document.getElementById('main').replaceWith(m)}
 
 async function load(){try{const d=await(await fetch('/api/state')).json();if(d.error)throw Error(d.error);data=d;draw()}

@@ -73,6 +73,19 @@ def ensure_chart():
     raise MarketError("The live chart did not start. Run: python3 live-chart/server.py")
 
 
+def wait_for_prices(clock=now, sleep=clock.sleep):
+    """Wait until the feed answers. Returns False if it still does not after c.PATIENCE."""
+    until = clock() + c.PATIENCE
+    while True:
+        try:
+            daily(c.INDEX, clock())
+            return True
+        except MarketError:
+            if clock() >= until:
+                return False
+            sleep(15)
+
+
 def daily(symbol, at):
     """Completed daily candles as {date: (open, high, low, close, volume)}, oldest first."""
     url = f"{c.CHART}/api/candles?" + urllib.parse.urlencode({"symbol": symbol, "frame": "1d"})

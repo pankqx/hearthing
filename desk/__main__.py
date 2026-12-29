@@ -43,7 +43,7 @@ def check():
         line(ok, f"{tool} is signed in" if ok else f"{tool} is not signed in", f"Run: {login}")
     try:
         market.ensure_chart()
-        session, pack = run.prepare(market.now())
+        session, pack, _ = run.prepare(market.now())
         line(True, f"prices for {len(pack['stocks'])} stocks, ready to forecast {session}")
     except (market.MarketError, run.RunError) as e:
         line(False, "prices", str(e))
@@ -93,11 +93,12 @@ def show():
             if not lines[0]["sessions"]:
                 continue
             print(f"\n{phase}, {h}, {lines[0]['sessions']} sessions")
-            print(f"{'':16}{'calls':>7}{'missing':>9}{'right':>8}{'brier':>8}{'net/trade':>11}")
+            print(f"{'':16}{'calls':>7}{'missing':>9}{'right':>8}{'brier':>8}{'net/trade':>11}{'strong':>8}{'right':>8}")
             for x in lines:
                 brier = "-" if x["brier"] is None else f"{x['brier']:.3f}"
                 net = "-" if x["net_pct"] is None else f"{x['net_pct']:+.2f}%"
-                print(f"{x['who']:16}{x['calls']:>7}{x['missing']:>9}{pct(x['hit_rate']):>8}{brier:>8}{net:>11}")
+                print(f"{x['who']:16}{x['calls']:>7}{x['missing']:>9}{pct(x['hit_rate']):>8}{brier:>8}{net:>11}"
+                      f"{x['strong_calls']:>8}{pct(x['strong_hit_rate']):>8}")
     return 0
 
 

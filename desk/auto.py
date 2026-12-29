@@ -35,21 +35,22 @@ def nice(session):
 
 
 def summary(row):
-    who = "team" if "team" in row["forecasts"] else next(n for n in results.MODELS if n in row["forecasts"])
-    calls = {k: [s for s, v in row["forecasts"][who].items() if v["1d"][1] == k] for k in ("UP", "DOWN")}
-    parts = [f"{k}: {', '.join(v)}" for k, v in calls.items() if v] or ["No strong calls, all PASS"]
-    missing = "" if who == "team" else f" Only {who} answered."
-    return "; ".join(parts) + "." + missing
+    who = next(n for n in results.MODELS if n in row["forecasts"])
+    calls = sorted(row["forecasts"][who].items(), key=lambda x: -abs(x[1]["1d"][0] - .5))
+    ups = sum(v["1d"][1] == "UP" for _, v in calls)
+    best = ", ".join(f"{s} {v['1d'][1]} {100 * v['1d'][0]:.0f}%" for s, v in calls[:3])
+    missing = "" if who == "final" else f" No final call: only {', '.join(row['meeting']['blind'])} answered."
+    return f"{ups} UP, {len(calls) - ups} DOWN. Strongest: {best}.{missing}"
 
 
 def report(rows, outcome):
-    """How the team did on one scored session."""
-    f = next(r for r in journal.of("forecast", rows) if r["session"] == outcome["session"])
-    calls = [(v["1d"][1], *outcome["open_close"][s]) for s, v in f["forecasts"].get("team", {}).items()
-             if v["1d"][1] != "PASS"]
+    """How the final call did on one scored session."""
+    f = next(r for r in journal.of("forecast", rows)
+             if r["session"] == outcome["session"] and r["protocol"] == c.PROTOCOL)
+    calls = [(v["1d"][1], *outcome["open_close"][s]) for s, v in f["forecasts"].get("final", {}).items()]
     right = sum(z > a if call == "UP" else z < a for call, a, z in calls)
-    cash = results.paper(rows, f["phase"], "team")["cash"]
-    return f"Team {right} of {len(calls)} calls right. Paper account Rs {cash:,.0f}."
+    cash = results.paper(rows, f["phase"], "final")["cash"]
+    return f"{right} of {len(calls)} calls right. Paper account Rs {cash:,.0f}."
 
 
 def wait_after(attempts):
@@ -63,7 +64,8 @@ def wait_after(attempts):
 def step(at, clock, meet, state, say):
     added, _ = run.score(lambda: at)
     rows = journal.read()
-    live = {r["session"] for r in journal.of("forecast", rows) if r["phase"] != "replay"}
+    live = {r["session"] for r in journal.of("forecast", rows)
+            if r["phase"] != "replay" and r["protocol"] == c.PROTOCOL}
     for r in added:
         if r["horizon"] == "1d" and r["session"] in live:
             say(f"Result for {nice(r['session'])}", report(rows, r))
@@ -73,7 +75,8 @@ def step(at, clock, meet, state, say):
     except market.MarketError:
         session = None  # the market is open
     if session and session not in live:
-        again = wait_after([r for r in journal.of("attempt", rows) if r["session"] == session])
+        again = wait_after([r for r in journal.of("attempt", rows)
+                            if r["session"] == session and r["protocol"] == c.PROTOCOL])
         if again and at < again:
             return
         try:
@@ -88,8 +91,11 @@ def step(at, clock, meet, state, say):
     if session is None and at.time() >= c.REPLAY_STOPS or at.isoformat() < state.get("replay_after", ""):
         return
     try:
-        if run.replay(clock, meet) and not run.replay_left(journal.read()):
-            say("Past test complete", f"Open http://localhost:{c.PORT} to see it.")
+        for _ in range(c.REPLAY_PER_RUN):
+            if not run.replay(clock, meet):
+                break
+            if not run.replay_left(journal.read()):
+                say("Past test complete", f"Open http://localhost:{c.PORT} to see it.")
     except (run.RunError, market.MarketError) as e:
         print(e, flush=True)  # usually the usage limit, and the daily forecast matters more
         state["replay_after"] = (at + timedelta(hours=2)).isoformat()
@@ -97,6 +103,7 @@ def step(at, clock, meet, state, say):
 
 def tick(clock=market.now, meet=run.meeting, say=notify):
     market.ensure_chart()
+    market.wait_for_prices()
     state = load()
     try:
         step(clock(), clock, meet, state, say)

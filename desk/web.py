@@ -10,14 +10,14 @@ PAGE = Path(__file__).with_name("dashboard.html")
 
 def state():
     rows = journal.read()
-    forecasts = journal.of("forecast", rows)
+    forecasts = [f for f in journal.of("forecast", rows) if f["protocol"] == c.PROTOCOL]
     live = [f for f in forecasts if f["phase"] != "replay"]
     outcomes = {(r["session"], r["horizon"]): r["open_close"] for r in journal.of("outcome", rows)}
     out = {"now": market.now().isoformat(timespec="seconds"), "chart": c.CHART,
            "study_start": c.STUDY_START.isoformat(), "forecast": None, "phases": {},
            "replay_left": len(run.replay_left(rows))}
     if live:
-        f = max(live, key=lambda r: r["session"])
+        f = max(live, key=lambda r: (r["session"], r["locked"]))
         out["forecast"] = {k: f[k] for k in ("session", "phase", "locked", "late", "forecasts")} | {
             "errors": f["meeting"]["errors"],
             "blind": f["meeting"]["blind"], "revised": f["meeting"]["revised"],
@@ -28,7 +28,8 @@ def state():
                 "locked": sum(f["phase"] == phase and not f["late"] for f in forecasts),
                 "late": sum(f["phase"] == phase and f["late"] for f in forecasts),
                 "tables": {h: results.table(rows, phase, h) for h in c.HORIZONS},
-                "paper": [results.paper(rows, phase, w) for w in ("team", "claude", "gpt")],
+                "paper": [results.paper(rows, phase, "final"), results.paper(rows, phase, "final", strong_only=True),
+                          results.paper(rows, phase, "maths")],
                 "nifty": results.holding(rows, phase)}
     return out
 
