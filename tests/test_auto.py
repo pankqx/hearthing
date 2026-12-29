@@ -10,7 +10,7 @@ class Auto(Base):
     def setUp(self):
         super().setUp()
         self.said, self.asked = [], []
-        for name, value in (("ensure_chart", lambda: None),):
+        for name, value in (("ensure_chart", lambda: None), ("wait_for_prices", lambda: True)):
             p = mock.patch.object(market, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -79,8 +79,7 @@ class Auto(Base):
             self.assertEqual(self.asked, ["2027-01-04", "2026-12-30"])
             self.tick(ist(2027, 1, 4, 14, 0))  # afternoon, kept for the daily forecast
             self.assertEqual(len(self.asked), 2)
-            self.tick(ist(2027, 1, 4, 11, 0))
-            self.tick(ist(2027, 1, 4, 11, 30))
+            self.tick(ist(2027, 1, 4, 11, 0))  # two in one run
         self.assertEqual(self.asked[2:], ["2026-12-30", "2026-12-31"])
         self.assertEqual(self.said[-1][0], "Past test complete")
         phases = {r["session"]: r["phase"] for r in journal.of("forecast", journal.read())}

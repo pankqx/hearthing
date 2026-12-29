@@ -68,6 +68,20 @@ class Clock(unittest.TestCase):
         self.assertEqual(list(market.completed(rows, ist(2027, 1, 4, 15, 44))), [date(2027, 1, 1)])
         self.assertEqual(len(market.completed(rows, ist(2027, 1, 4, 15, 45))), 2)
 
+    def test_waits_until_the_laptop_is_online(self):
+        for minutes_offline, online in ((2, True), (9, False)):
+            t = [ist(2027, 1, 4, 8, 30)]
+
+            def daily(symbol, at):
+                if at < ist(2027, 1, 4, 8, 30) + timedelta(minutes=minutes_offline):
+                    raise market.MarketError("offline")
+
+            def sleep(seconds):
+                t[0] += timedelta(seconds=seconds)
+            with mock.patch.object(market, "daily", daily):
+                self.assertEqual(market.wait_for_prices(lambda: t[0], sleep), online)
+            self.assertLessEqual(t[0], ist(2027, 1, 4, 8, 35))
+
     def test_unknown_year_stops(self):
         with self.assertRaises(market.MarketError):
             market.step(date(2027, 12, 31), 1)

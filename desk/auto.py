@@ -88,8 +88,11 @@ def step(at, clock, meet, state, say):
     if session is None and at.time() >= c.REPLAY_STOPS or at.isoformat() < state.get("replay_after", ""):
         return
     try:
-        if run.replay(clock, meet) and not run.replay_left(journal.read()):
-            say("Past test complete", f"Open http://localhost:{c.PORT} to see it.")
+        for _ in range(c.REPLAY_PER_RUN):
+            if not run.replay(clock, meet):
+                break
+            if not run.replay_left(journal.read()):
+                say("Past test complete", f"Open http://localhost:{c.PORT} to see it.")
     except (run.RunError, market.MarketError) as e:
         print(e, flush=True)  # usually the usage limit, and the daily forecast matters more
         state["replay_after"] = (at + timedelta(hours=2)).isoformat()
@@ -97,6 +100,7 @@ def step(at, clock, meet, state, say):
 
 def tick(clock=market.now, meet=run.meeting, say=notify):
     market.ensure_chart()
+    market.wait_for_prices()
     state = load()
     try:
         step(clock(), clock, meet, state, say)

@@ -36,7 +36,9 @@ SLIPPAGE = 0.0005         # each side
 STOP_AT = 0.85            # paper trading halts at 85% of the starting cash
 
 ATTEMPTS = 3              # if one model keeps failing, lock the other's answer after this many tries
+PATIENCE = timedelta(minutes=5)  # a laptop that has just woken up may not be online yet
 RETRY = timedelta(minutes=25)  # doubles after each failed try, up to two hours
+REPLAY_PER_RUN = 2        # past sessions tested in each 30-minute run
 REPLAY_STOPS = time(13, 0)     # keep the afternoon's model allowance for the daily forecast
 
 # NSE circular CMTR78111, weekday holidays for 2027. The 2026 dates are for the replay.

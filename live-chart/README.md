@@ -10,8 +10,8 @@ Then open http://localhost:8750. It needs Python 3.9 or newer and nothing else. 
 
 ## Where the prices come from
 
-- **Yahoo Finance** by default, no account needed. The page refreshes every 15 seconds. This is an unofficial route that Yahoo can limit or change at any time.
-- **Upstox** if you have an account. The page refreshes every 5 seconds.
+- **Yahoo Finance** by default, no account needed. The page refreshes every 15 seconds. Prices were 1 to 4 seconds old when measured in market hours on 29 December 2026. This is an unofficial route that Yahoo can limit or change at any time.
+- **Upstox** if you have an account. It is the backup if Yahoo stops working. This app reads Upstox candles, which only show completed minutes, so prices run up to about a minute behind (measured 29 December 2026).
   1. Open https://account.upstox.com/developer/apps, go to the Analytics tab and press Generate Token. It is free, read-only and lasts one year.
   2. Make a file called `.env` next to `server.py` holding one line: `UPSTOX_TOKEN=your token`
   3. Refresh the page.
