@@ -19,9 +19,7 @@ def run(at=None):
             entry = d[days[i]][0]
             for name, rule in baselines.ALL.items():
                 for h, p in rule(f).items():
-                    side, exit_ = call(p), d[days[i + c.HORIZONS[h] - 1]][3]
-                    if side == "PASS":
-                        continue
+                    side, exit_ = call(p, h), d[days[i + c.HORIZONS[h] - 1]][3]
                     hits, nets = today[name][h]
                     hits.append(exit_ > entry if side == "UP" else exit_ < entry)
                     if h == "1d" or side == "UP":

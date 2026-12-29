@@ -2,7 +2,7 @@ import json
 from datetime import date, timedelta
 from unittest import mock
 
-from desk import auto, config as c, journal, market, run
+from desk import auto, config as c, journal, market, results, run
 from tests.test_desk import Base, history, ist, met
 
 
@@ -50,7 +50,9 @@ class Auto(Base):
         self.assertEqual(len(journal.of("attempt", journal.read())), 2)
         row, = journal.of("forecast", journal.read())
         self.assertNotIn("team", row["forecasts"])
-        self.assertIn("Only claude answered", self.said[-1][1])
+        self.assertNotIn("final", row["forecasts"])
+        self.assertIn("maths", row["forecasts"])
+        self.assertIn("only claude answered", self.said[-1][1])
 
     def test_no_waiting_when_the_deadline_is_close(self):
         self.tick(ist(2027, 1, 4, 8, 0), self.one_model)
@@ -92,6 +94,20 @@ class Auto(Base):
         self.assertEqual(seen[0]["data_until_close_of"], "2026-12-29")
         self.candles = {d: v for d, v in self.candles.items() if d <= date(2026, 12, 29)}
         self.assertEqual(run.prepare(ist(2026, 12, 30, 8, 30))[1], seen[0])
+
+    def test_an_old_protocol_does_not_block_the_session(self):
+        at = ist(2027, 1, 3, 10, 0)
+        with mock.patch.object(c, "PROTOCOL", "desk-1"):
+            self.tick(at)
+        self.tick(at + timedelta(minutes=30))
+        self.tick(at + timedelta(minutes=60))
+        self.candles[date(2027, 1, 4)] = (100, 103, 99, 102, 1000)
+        with mock.patch.object(c, "REPLAY", (date(2027, 1, 1), date(2026, 12, 31))):
+            self.tick(ist(2027, 1, 4, 16, 0))
+        rows = journal.read()
+        self.assertEqual([r["protocol"] for r in journal.of("forecast", rows)][:2], ["desk-1", "desk-2"])
+        self.assertEqual(results.table(rows, "study", "1d")[0]["sessions"], 1)
+        self.assertEqual(sum(t == "Result for Mon 4 Jan" for t, _ in self.said), 1)
 
     def test_units_quote_the_path(self):
         text = auto.units("/usr/bin/python3", "/a b:/c%d")["hearthing-auto.service"]

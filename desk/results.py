@@ -8,7 +8,11 @@ from . import config as c
 sys.path.append(str(c.CHART_DIR))
 from lab import cost  # noqa: E402  the paper lab's Zerodha charges, so both agree
 
-MODELS = ("claude", "gpt", "blind_average", "team")
+MODELS = ("final", "team", "claude", "gpt", "maths", "blind_average")
+
+
+def strong(p):
+    return p >= c.STRONG or p <= round(1 - c.STRONG, 6)
 
 
 def after_costs(call, entry, exit_, value, overnight=False):
@@ -23,9 +27,10 @@ def after_costs(call, entry, exit_, value, overnight=False):
 
 
 def usable(rows, phase):
-    """Forecasts that count: locked in time, right phase."""
+    """Forecasts that count: current rules, right phase, locked in time."""
     return {r["session"]: r for r in rows
-            if r["type"] == "forecast" and r["phase"] == phase and not r["late"]}
+            if r["type"] == "forecast" and r["protocol"] == c.PROTOCOL
+            and r["phase"] == phase and not r["late"]}
 
 
 def table(rows, phase, horizon):
@@ -36,8 +41,8 @@ def table(rows, phase, horizon):
     names = list(dict.fromkeys([*MODELS, *(n for f in asked.values() for n in f["forecasts"])]))
     out = []
     for who in names:
-        scheduled = answered = calls = hits = 0
-        brier, daily = [], []
+        scheduled = answered = hits = strong_calls = strong_hits = 0
+        brier, daily, strong_net = [], [], []
         for session, moves in sorted(outcomes.items()):
             given = asked[session]["forecasts"].get(who, {})
             nets = []
@@ -49,18 +54,24 @@ def table(rows, phase, horizon):
                 p, call = given[symbol][horizon]
                 entry, exit_ = moves[symbol]
                 brier.append((p - (exit_ > entry)) ** 2)
-                if call == "PASS":
-                    continue
-                calls += 1
-                hits += (exit_ > entry) if call == "UP" else (exit_ < entry)
+                right = (exit_ > entry) if call == "UP" else (exit_ < entry)
+                hits += right
+                if strong(p):
+                    strong_calls += 1
+                    strong_hits += right
                 if horizon == "1d" or call == "UP":  # a stock cannot be sold short overnight
-                    nets.append(after_costs(call, entry, exit_, c.PAPER_CASH / c.PAPER_POSITIONS, horizon != "1d"))
+                    net = after_costs(call, entry, exit_, c.PAPER_CASH / c.PAPER_POSITIONS, horizon != "1d")
+                    nets.append(net)
+                    if strong(p):
+                        strong_net.append(net)
             if nets:
                 daily.append(mean(nets))
         out.append({"who": who, "sessions": len(outcomes), "scheduled": scheduled,
-                    "missing": scheduled - answered, "calls": calls,
-                    "coverage": calls / scheduled if scheduled else None,
-                    "hit_rate": hits / calls if calls else None,
+                    "missing": scheduled - answered, "calls": answered,
+                    "hit_rate": hits / answered if answered else None,
+                    "strong_calls": strong_calls,
+                    "strong_hit_rate": strong_hits / strong_calls if strong_calls else None,
+                    "strong_net_pct": mean(strong_net) if strong_net else None,
                     "brier": mean(brier) if brier else None,
                     "net_pct": mean(daily) if daily else None,
                     "net_range": spread(daily) if horizon == "1d" else None})
@@ -76,7 +87,7 @@ def spread(days, draws=2000):
     return [means[int(draws * .05)], means[int(draws * .95)]]
 
 
-def paper(rows, phase, who):
+def paper(rows, phase, who, strong_only=False):
     """A Rs 10,000 intraday account: the strongest calls each day, whole shares, no borrowing."""
     cash, line, halted = c.PAPER_CASH, [], None
     outcomes = {r["session"]: r["open_close"] for r in rows if r["type"] == "outcome" and r["horizon"] == "1d"}
@@ -86,7 +97,7 @@ def paper(rows, phase, who):
         trades = []
         if not halted:
             picks = [(abs(v["1d"][0] - .5), s, v["1d"][1]) for s, v in f["forecasts"].get(who, {}).items()
-                     if v["1d"][1] != "PASS"]
+                     if strong(v["1d"][0]) or not strong_only]
             budget = cash / c.PAPER_POSITIONS
             for _, symbol, call in sorted(picks, key=lambda x: (-x[0], x[1])):
                 entry, exit_ = outcomes[session][symbol]
@@ -100,7 +111,7 @@ def paper(rows, phase, who):
             if cash <= c.PAPER_CASH * c.STOP_AT:
                 halted = session
         line.append({"session": session, "cash": cash, "trades": trades})
-    return {"who": who, "cash": cash, "halted": halted, "line": line}
+    return {"who": who + ("_strong" if strong_only else ""), "cash": cash, "halted": halted, "line": line}
 
 
 def holding(rows, phase):

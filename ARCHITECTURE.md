@@ -11,9 +11,10 @@ live-chart  ->  desk: brief  ->  sangama: meeting  ->  desk: journal  ->  desk: 
 
 1. **Prices.** The desk reads completed daily candles from the live chart's API. If any stock's newest candle is not from the last session, the run stops.
 2. **Brief.** `desk/brief.py` turns prices into figures: returns, distance from averages, RSI, volatility, volume, strength against the Nifty. Both models get the same text.
-3. **Meeting.** sangama asks each model alone, then shows each the other's answer once, then averages the two revised answers. See its [PROTOCOL.md](https://github.com/pankqx/sangama/blob/main/PROTOCOL.md).
-4. **Lock.** The brief, both first answers, both revised answers and the team call go into `journal.jsonl` as one record.
-5. **Score.** After the close, the desk records the open and close and compares every forecaster with four simple rules.
+3. **Maths.** `desk/maths.py` works out its own chance for each stock from the same kind of figures. The two AI models never see it.
+4. **Meeting.** sangama asks each model alone, then shows each the other's answer once, then averages the two revised answers. See its [PROTOCOL.md](https://github.com/pankqx/sangama/blob/main/PROTOCOL.md).
+5. **Lock.** The brief, both first answers, both revised answers, the maths and the final call go into `journal.jsonl` as one record.
+6. **Score.** After the close, the desk records the open and close and compares every forecaster with four simple rules.
 
 ## Two questions per stock
 
@@ -30,7 +31,9 @@ Both start at the open because that is the first price anyone can trade after th
 |---|---|
 | Claude alone, GPT alone | The first answers, before either saw the other |
 | Average, no discussion | Shows what two opinions give without any debate |
-| Team call | After the challenge. **If it does not beat the plain average, the debate adds nothing** |
+| Claude + GPT (`team`) | After the challenge. **If it does not beat the plain average, the debate adds nothing** |
+| Maths model | A logistic regression on 37 figures per stock, trained on prices from 2009 to 30 October 2026 and frozen |
+| Final call | One third Claude, one third GPT, one third maths. It is the headline, and the one the paper account follows |
 | Always up, momentum, reversal, indicators | Simple rules. "Indicators" is a plain signal service: 50-day trend with an RSI limit |
 
 ## Choices and their reasons
@@ -42,9 +45,12 @@ Both start at the open because that is the first price anyone can trade after th
 | No web access or tools for the models | Both must see the same information. News would have to go into the shared brief (task 9) |
 | The models are tested only on sessions after their training ended | They may remember older prices, which would make past results look better than they are. The simple rules are tested back to 2022 |
 | A formula makes the team call | A third model call could be swayed by whichever answer sounds more confident |
+| Every forecaster always says UP or DOWN | The first version could pass, and passed on all 15 stocks two days running. The chance is still shown, and strong calls are scored on their own as well |
+| The maths model is simple | Boosted trees scored about the same on years they had not seen. See RULES.md |
+| The maths weights are frozen | Retraining on recent sessions would spoil the test on past sessions |
 | A missing model stays missing | Swapping in another model would put the wrong name on a forecast |
 | Hash-chained journal | An edited or deleted forecast is detected. It does not prove the time to an outsider (task 8) |
-| Python standard library only | Nothing to install or keep updated |
+| Python standard library only in `desk/` | Nothing to install or keep updated |
 
 ## Limits to remember
 
@@ -60,6 +66,8 @@ Both start at the open because that is the first price anyone can trade after th
 | `desk/config.py` | Stocks, times, holidays, limits. Every choice that can change a result |
 | `desk/market.py` | Sessions, deadlines, completed candles |
 | `desk/brief.py`, `desk/baselines.py` | What the models read, and the simple rules |
+| `desk/maths.py`, `desk/maths_weights.json` | The statistical forecast and its frozen weights |
+| `research/train_maths.py` | Trains those weights and tests them year by year. Needs numpy and scikit-learn |
 | `desk/run.py` | Lock a forecast, score a session |
 | `desk/auto.py` | Runs everything by itself: timer, retries, notifications |
 | `desk/journal.py` | The append-only record |

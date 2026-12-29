@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
-from desk import brief, config as c, journal, market, results, run
+from desk import brief, config as c, journal, maths, market, results, run
 
 
 def ist(*a):
@@ -24,7 +24,7 @@ def history(end, n=260, drift=0.1):
 
 def met(pack, p=.6, gpt=True):
     rows = {s["symbol"]: {"p_up_1d": p, "p_up_5d": p, "reason": "r", "wrong_if": "w"} for s in pack["stocks"]}
-    joint = {s: {"p_up_1d": p, "call_1d": "UP", "p_up_5d": p, "call_5d": "UP"} for s in rows}
+    joint = {s: {"p_up_1d": p, "p_up_5d": p} for s in rows}
     out = {"blind": {"claude": {"forecasts": rows}}, "revised": {}, "errors": {}}
     if gpt:
         out["blind"]["gpt"] = {"forecasts": rows}
@@ -136,11 +136,33 @@ class Forecast(Base):
         self.lock()
 
     def test_brief_has_no_prices_and_ignores_the_future(self):
-        _, before = run.prepare(ist(2027, 1, 4, 8, 0))
+        _, before, sums = run.prepare(ist(2027, 1, 4, 8, 0))
         self.candles[date(2027, 1, 4)] = (500, 900, 400, 800, 1)
-        _, after = run.prepare(ist(2027, 1, 4, 8, 0))
-        self.assertEqual(before, after)
+        _, after, sums_after = run.prepare(ist(2027, 1, 4, 8, 0))
+        self.assertEqual((before, sums), (after, sums_after))
+        self.assertNotIn("maths", json.dumps(before))
         self.assertNotIn(str(self.candles[date(2027, 1, 1)][3]), json.dumps(before))
+
+    def test_every_forecaster_takes_a_side(self):
+        for who, rows in self.lock(at=ist(2027, 1, 4, 8, 30), p=.5)["forecasts"].items():
+            for f in rows.values():
+                self.assertLessEqual({f["1d"][1], f["5d"][1]}, {"UP", "DOWN"}, who)
+        self.assertEqual([run.call(p, "1d") for p in (.5001, .5, .4999)], ["UP", "DOWN", "DOWN"])
+        self.assertEqual(run.call(.5, "5d"), "UP")
+        self.assertEqual([results.strong(p) for p in (.55, .5499, .45, .4501)], [True, False, True, False])
+
+    def test_final_is_one_third_each(self):
+        f = self.lock()["forecasts"]
+        self.assertAlmostEqual(f["final"]["AAA"]["1d"][0], (.6 + .6 + f["maths"]["AAA"]["1d"][0]) / 3, places=3)
+
+    def test_maths_adds_up(self):
+        rows = list(self.candles.values())
+        x = maths.inputs(rows, brief.figures(rows), 0)
+        weights = json.loads(maths.WEIGHTS.read_text())["horizons"]
+        self.assertEqual({h: set(m["terms"]) for h, m in weights.items()}, {"1d": set(x), "5d": set(x)})
+        self.assertEqual((x["weekday_0"], x["weekday_1"]), (1, 0))
+        for p in maths.forecast(date(2027, 1, 4), rows, {"AAA": rows})["AAA"].values():
+            self.assertTrue(.2 < p < .8)
 
     def test_tampering_is_found(self):
         self.lock()
@@ -161,7 +183,7 @@ class Money(unittest.TestCase):
         rows, day = [], date(2027, 1, 4)
         for i in range(8):
             s = (day + timedelta(days=i)).isoformat()
-            rows += [{"type": "forecast", "phase": "study", "late": False, "session": s,
+            rows += [{"type": "forecast", "protocol": c.PROTOCOL, "phase": "study", "late": False, "session": s,
                       "forecasts": {"team": {"AAA": {"1d": [.6, "UP"]}, "BBB": {"1d": [.6, "UP"]}}}},
                      {"type": "outcome", "session": s, "horizon": "1d", "open_close": {"AAA": [100, 95], "BBB": [100, 95]}}]
         account = results.paper(rows, "study", "team")

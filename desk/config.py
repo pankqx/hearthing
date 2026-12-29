@@ -11,7 +11,7 @@ SANGAMA_DIR = Path(os.environ.get("SANGAMA_DIR", ROOT.parent / "sangama"))
 JOURNAL = Path(os.environ.get("HEARTHING_JOURNAL", ROOT / "journal.jsonl"))
 PORT = 8760
 
-PROTOCOL = "desk-1"
+PROTOCOL = "desk-2"
 PHASES = ("study", "rehearsal", "replay")
 STUDY_START = date(2027, 1, 4)  # earlier forecasts are rehearsals and are not scored with the study
 
@@ -28,7 +28,8 @@ LOCK_BY = time(9, 0)      # the pre-open auction starts, so prices begin to move
 OPEN = time(9, 15)
 DAY_DONE = time(15, 45)   # the closing auction is over and the daily candle is final
 HORIZONS = {"1d": 1, "5d": 5}
-CALL_AT = 0.55
+STRONG = 0.55             # 55% or more, or 45% or less, is a strong call. Every other call still counts
+TIE = {"1d": "DOWN", "5d": "UP"}  # exactly 50%: the side that was more common since 2009
 
 PAPER_CASH = 10_000
 PAPER_POSITIONS = 2       # more than two and charges eat a Rs 10,000 account

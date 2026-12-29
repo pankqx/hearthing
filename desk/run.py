@@ -4,7 +4,7 @@ import subprocess
 import sys
 from datetime import timedelta
 
-from . import baselines, brief, config as c, journal, market
+from . import baselines, brief, config as c, journal, market, maths
 
 
 class RunError(Exception):
@@ -22,30 +22,31 @@ def meeting(pack):
     return json.loads(done.stdout)
 
 
-def call(p):
-    return "UP" if p >= c.CALL_AT else "DOWN" if p <= round(1 - c.CALL_AT, 6) else "PASS"
+def call(p, horizon):
+    return "UP" if p > 0.5 else "DOWN" if p < 0.5 else c.TIE[horizon]
 
 
-def forecasts(pack, met):
+def forecasts(pack, met, sums):
     """Every forecaster in one shape: {who: {symbol: {"1d": [p, call], "5d": [p, call]}}}."""
-    def solo(answer):
-        return {s: {h: [f[f"p_up_{h}"], call(f[f"p_up_{h}"])] for h in c.HORIZONS}
-                for s, f in answer["forecasts"].items()}
-
-    def joint(rows):
-        return {s: {h: [f[f"p_up_{h}"], f[f"call_{h}"]] for h in c.HORIZONS} for s, f in rows.items()}
-    out = {name: solo(a) for name, a in met["blind"].items()}
-    if "blind_average" in met:
-        out["blind_average"] = joint(met["blind_average"])
-    if "team" in met:
-        out["team"] = joint(met["team"])
+    def plain(rows):
+        return {s: {h: f[f"p_up_{h}"] for h in c.HORIZONS} for s, f in rows.items()}
+    out = {name: plain(a["forecasts"]) for name, a in met["blind"].items()}
+    for name in ("blind_average", "team"):
+        if name in met:
+            out[name] = plain(met[name])
+    out["maths"] = sums
+    if "team" in out:  # Claude, GPT and the statistical model, one third each
+        out["final"] = {s: {h: round((2 * out["team"][s][h] + p) / 3, 4) for h, p in f.items()}
+                        for s, f in sums.items()}
     for name, rule in baselines.ALL.items():
-        out[name] = {f["symbol"]: {h: [p, call(p)] for h, p in rule(f).items()} for f in pack["stocks"]}
-    return out
+        out[name] = {f["symbol"]: rule(f) for f in pack["stocks"]}
+    return {who: {s: {h: [p, call(p, h)] for h, p in f.items()} for s, f in rows.items()}
+            for who, rows in out.items()}
 
 
 def prepare(at):
-    """The brief for the next session. Stops if any stock's newest candle is not the expected one."""
+    """The next session, the brief for the models, and the statistical forecast.
+    Stops if any stock's newest candle is not the expected one."""
     session, as_of = market.target(at)
 
     def rows(symbol):
@@ -56,28 +57,29 @@ def prepare(at):
         if len(candles) <= brief.NEEDED:
             raise RunError(f"{symbol} has under {brief.NEEDED} days of history")
         return [candles[d] for d in sorted(candles)]
-    index = rows(c.INDEX)
-    return session, brief.build(session, as_of, index, {s: rows(s) for s in c.UNIVERSE})
+    index, stocks = rows(c.INDEX), {s: rows(s) for s in c.UNIVERSE}
+    return session, brief.build(session, as_of, index, stocks), maths.forecast(session, index, stocks)
 
 
 def locked_sessions(rows):
-    return {r["session"] for r in journal.of("forecast", rows)}
+    """Sessions with a forecast under the current rules. An older protocol does not block a new one."""
+    return {r["session"] for r in journal.of("forecast", rows) if r["protocol"] == c.PROTOCOL}
 
 
 def forecast(clock=market.now, meet=meeting, patient=False):
     """Lock the next session. With patient=True a failed model is recorded as an attempt and
     left for a later try, until c.ATTEMPTS is reached or the deadline is too close for another."""
-    session, pack = prepare(clock())
+    session, pack, sums = prepare(clock())
     rows = journal.read()
     if session.isoformat() in locked_sessions(rows):
         raise RunError(f"The forecast for {session} is already locked. Each session gets one.")
     met = meet(pack)
     if patient and met["errors"]:
-        tries = sum(r["session"] == session.isoformat() for r in journal.of("attempt", rows)) + 1
+        tries = sum(r["session"] == session.isoformat() and r["protocol"] == c.PROTOCOL for r in journal.of("attempt", rows)) + 1
         again = tries < c.ATTEMPTS and clock() + 3 * c.RETRY < market.deadline(session)
         if not met["blind"] or again:
             at = clock().isoformat(timespec="seconds")
-            journal.append({"type": "attempt", "session": session.isoformat(), "at": at,
+            journal.append({"type": "attempt", "protocol": c.PROTOCOL, "session": session.isoformat(), "at": at,
                             "meeting": met}, ("type", "session", "at"))
     if not met["blind"]:  # nothing to lock, so the session can be tried again
         raise RunError("Neither model answered, so nothing was locked. "
@@ -86,16 +88,16 @@ def forecast(clock=market.now, meet=meeting, patient=False):
         raise RunError("One model did not answer. " + " ".join(f"{k}: {v}." for k, v in met["errors"].items()))
     locked = clock()
     row = record(session, "study" if session >= c.STUDY_START else "rehearsal", locked,
-                 locked >= market.deadline(session), pack, met)
-    if not journal.append(row, ("type", "session")):
+                 locked >= market.deadline(session), pack, met, sums)
+    if not journal.append(row, ("type", "session", "protocol")):
         raise RunError(f"Another run locked {session} first. This one was not saved.")
     return row
 
 
-def record(session, phase, locked, late, pack, met):
+def record(session, phase, locked, late, pack, met, sums):
     return {"type": "forecast", "protocol": c.PROTOCOL, "session": session.isoformat(), "phase": phase,
             "locked": locked.isoformat(timespec="seconds"), "late": late,
-            "brief": pack, "meeting": met, "forecasts": forecasts(pack, met)}
+            "brief": pack, "meeting": met, "forecasts": forecasts(pack, met, sums)}
 
 
 def replay_left(rows):
@@ -112,12 +114,12 @@ def replay(clock=market.now, meet=meeting):
     left = replay_left(journal.read())
     if not left:
         return None
-    session, pack = prepare(market.deadline(left[0]) - timedelta(minutes=30))
+    session, pack, sums = prepare(market.deadline(left[0]) - timedelta(minutes=30))
     met = meet(pack)
     if met["errors"]:
         raise RunError("Past test paused. " + " ".join(f"{k}: {v}." for k, v in met["errors"].items()))
-    row = record(session, "replay", clock(), False, pack, met)
-    journal.append(row, ("type", "session"))
+    row = record(session, "replay", clock(), False, pack, met, sums)
+    journal.append(row, ("type", "session", "protocol"))
     return row
 
 
