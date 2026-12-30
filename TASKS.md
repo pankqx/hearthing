@@ -31,7 +31,7 @@
 ## Later
 
 - [ ] 16. Intraday stop-losses, which need minute candles
-- [ ] 17. A wider stock list with a point-in-time membership history
+- [ ] 17. A wider stock list with a point-in-time membership history. Started as a separate experiment in `picker/`
 - [ ] 18. Advice on SEBI registration before anything is shared or sold
 
 ## Done
